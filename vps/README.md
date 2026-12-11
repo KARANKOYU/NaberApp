@@ -43,7 +43,7 @@ nano .env
 | `GROQ_API_KEY` | Kumru v2 AI (birincil). Boşsa Kumru gizlenir. |
 | `GEMINI_API_KEY` | Kumru v2 AI yedeği (birincil hata verirse). |
 | `ELEVENLABS_API_KEY` | Kumru yorumunu sesli okuyan "Dinle" butonu. Boşsa buton gizlenir. |
-| `GIPHY_API_KEY` | NaberApp GIF arama (v2). |
+| `GIPHY_API_KEY` | NaberApp GIF arama ve kaydetme. Boşsa GIF butonu gizlenir. |
 | `TRUST_PROXY` | Caddy/nginx arkasındaysan `1`. |
 
 Hiçbir anahtar koda yazılmaz; `.env` dosyası `.gitignore`'da.
@@ -79,9 +79,19 @@ pm2 restart tanima-testi
 `node-cron` ile uygulamanın içinde her gün 03:00'te (sunucu saati) çalışır:
 - Süresi dolan testleri ve cevaplarını siler.
 - 30 günü dolan mesaj dosyalarını, yetim yüklemeleri siler.
+- Süresi dolan kaybolan mesajları ve anketleri (30 gün) siler.
+- Herkesten silinen mesajların içeriğini 1 gün sonra kalıcı siler (şikayet edildiyse 30 gün).
+- Üyesi kalmayan sohbetleri, 30 günden eski arkadaşlık isteklerini ve grup davetlerini siler.
 - Eski oturumları ve sayaçları temizler.
 
 Elle çalıştırmak için: `npm run temizlik`.
+
+## NaberApp (v2) notları
+
+- Mesajlar anlık soket yerine kısa aralıklı sorgulama ile gelir: açık sohbet 4 sn, sohbet listesi 15 sn, diğer sayfalar 60 sn; sekme arka plandayken durur. Tek uç nokta: `/api/guncellemeler`.
+- Mesajlar ve medya telefonda IndexedDB + Cache API'de tutulur; çevrimdışı yazılan mesajlar bağlantı gelince gönderilir. Medya sınırı Ayarlar → Depolama'dan seçilir.
+- **Tek gösterimlik fotoğraf** web'de gönderilebilir ama sadece Android uygulamasında açılır (sunucu `x-naber-uygulama: android` başlığını ister, uygulama ekran görüntüsünü engeller). Bu başlık bir güvenlik garantisi değil, kolaylık sınırıdır: kararlı biri tarayıcıdan da taklit edebilir. Fotoğraf herkes açınca sunucudan silinir.
+- Uygulamanın yöneticisi tüm sohbetleri, silinen mesajları (1 gün, şikayetliyse 30 gün) ve notları görebilir; kullanıcılara bu Ayarlar → Gizlilik'te açıkça yazılır.
 
 ## HTTPS (önerilir)
 

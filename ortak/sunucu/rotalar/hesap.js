@@ -114,7 +114,13 @@ export const rotalar = [
     let hedefUser = null;
     if (tip === 'test') hedefUser = (await c.db.get('SELECT user_id FROM tests WHERE id = $1', [hedefId]))?.user_id;
     else if (tip === 'kullanici') hedefUser = (await c.db.get('SELECT id FROM users WHERE id = $1', [hedefId]))?.id;
-    else if (tip === 'mesaj') hedefUser = (await c.db.get('SELECT gonderen_id FROM messages WHERE id = $1', [Number(hedefId) || 0]))?.gonderen_id;
+    else if (tip === 'mesaj') {
+      hedefUser = (await c.db.get(
+        `SELECT m.gonderen_id FROM messages m JOIN chat_members cm ON cm.chat_id = m.chat_id AND cm.user_id = $2
+         WHERE m.id = $1 AND m.silindi_tarihi IS NULL`,
+        [Number(hedefId) || 0, u.id],
+      ))?.gonderen_id;
+    }
     else if (tip === 'paket') hedefUser = (await c.db.get('SELECT user_id FROM sticker_packs WHERE id = $1', [hedefId]))?.user_id;
     if (!hedefUser) throw hata(404, 'Şikayet edilen içerik bulunamadı');
     const ayni = await c.db.get(

@@ -385,7 +385,7 @@ async function sikayetler(kutu, durumF = 'acik') {
       ${r.sikayetler.map((s) => `
         <div class="kart ince yigin kucuk" data-id="${s.id}">
           <div class="satir arali"><b>${TIP[s.hedef_tipi] || e(s.hedef_tipi)}</b><span class="soluk kucuk-yazi">${tarih(s.olusturma)}</span></div>
-          <div class="kart ince" style="background:var(--yuzey2)">${s.icerik ? `${e(s.icerik.baslik)}${s.icerik.link ? ` · <a href="${e(s.icerik.link)}">aç</a>` : ''}` : '<span class="soluk">İçerik silinmiş</span>'}</div>
+          <div class="kart ince" style="background:var(--yuzey2)">${s.icerik ? `${e(s.icerik.baslik)}${s.icerik.link ? ` · <a href="${e(s.icerik.link)}">aç</a>` : ''}${s.icerik.chat_id ? ` · <button class="baglanti" data-sohbet-ac="${e(s.icerik.chat_id)}">sohbeti aç</button>` : ''}` : '<span class="soluk">İçerik silinmiş</span>'}</div>
           <span class="kucuk-yazi">İçerik sahibi: <b>${e(s.hedef_ad || '—')}</b> ${s.hedef_kadi ? `@${e(s.hedef_kadi)}` : ''} ${s.hedef_askida ? '<span class="rozet askida">ASKIDA</span>' : ''}</span>
           <span class="kucuk-yazi">Şikayet eden: ${e(s.sikayetci_ad || '—')} ${s.sikayetci_kadi ? `@${e(s.sikayetci_kadi)}` : ''}</span>
           <span class="kucuk-yazi">Sebep: <b>${e(s.sebep)}</b>${s.aciklama ? ` — ${e(s.aciklama)}` : ''}</span>
@@ -402,6 +402,8 @@ async function sikayetler(kutu, durumF = 'acik') {
   kutu.onclick = async (ev) => {
     const d = ev.target.closest('[data-d]');
     if (d) return sikayetler(kutu, d.dataset.d);
+    const sa = ev.target.closest('[data-sohbet-ac]');
+    if (sa) return sohbetGoruntule(sa.dataset.sohbetAc);
     const b = ev.target.closest('[data-islem]');
     if (!b) return;
     const id = b.closest('[data-id]').dataset.id;
@@ -419,10 +421,109 @@ async function sikayetler(kutu, durumF = 'acik') {
   };
 }
 
-// ================= Sohbetler =================
+// ================= Sohbetler (yönetici tüm mesajları görür) =================
+const SOHBET_TIP = { genel: 'Genel', grup: 'Grup', birebir: 'Birebir', kendime: 'Kendine' };
 async function sohbetler(kutu) {
-  if (durum.adminSohbetler) return durum.adminSohbetler(kutu);
-  kutu.innerHTML = '<p class="soluk">NaberApp (mesajlaşma) v2 aşamasında gelecek. Sohbetler burada görünecek.</p>';
+  const [r, k] = await Promise.all([api('/api/admin/sohbetler'), api('/api/admin/kullanicilar')]);
+  const kisiler = Object.fromEntries(k.kullanicilar.map((u) => [u.id, u]));
+  let filtre = 'hepsi';
+  const ciz = () => {
+    const liste = r.sohbetler.filter((s) => filtre === 'hepsi' || s.tip === filtre);
+    kutu.innerHTML = `
+      <div class="yigin">
+        <p class="soluk kucuk-yazi" style="margin:0">Herkesten silinen mesajları 1 gün (şikayet edildiyse 30 gün) içerikleriyle görürsün. Kullanıcılara bu durum Ayarlar'da ve ilk girişte söylenir.</p>
+        <div class="satir sar" style="gap:8px">${['hepsi', 'genel', 'grup', 'birebir', 'kendime'].map((t) => `<button class="cip ${filtre === t ? 'secili' : ''}" data-filtre="${t}">${t === 'hepsi' ? 'Hepsi' : SOHBET_TIP[t]}</button>`).join('')}</div>
+        ${liste.map((s) => {
+    const ad = s.tip === 'genel' ? 'Genel sohbet' : s.tip === 'grup' ? s.ad : (s.uyeler || []).map((u) => u.ad).join(' · ') || 'Silinmiş hesaplar';
+    return `<button class="admin-satir duz" data-sohbet="${e(s.id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--cizgi);color:inherit;text-align:left">
+            <span class="cip">${SOHBET_TIP[s.tip] || s.tip}</span>
+            <span class="esnek yigin" style="gap:2px;min-width:0"><b class="tasma">${e(ad)}</b>
+              <span class="soluk kucuk-yazi">${s.uye_sayisi} üye · ${s.mesaj_sayisi} mesaj · ${tarih(s.guncelleme)}${s.sureli_sn ? ' · kaybolan' : ''}</span></span>
+            ${ikon('ok', 18)}</button>`;
+  }).join('') || '<p class="soluk">Sohbet yok.</p>'}
+        <h3 style="margin:12px 0 0">Notlar</h3>
+        ${r.notlar.length ? r.notlar.map((n) => `<button class="admin-satir" data-notlar="${e(n.user_id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--cizgi);color:inherit;text-align:left">
+            ${avatar(kisiler[n.user_id] || { ad: '?' })}<span class="esnek"><b>${e(kisiler[n.user_id]?.ad || 'Silinmiş')}</b> <span class="soluk">${n.n} not</span></span>${ikon('ok', 18)}</button>`).join('') : '<p class="soluk kucuk-yazi">Not yok.</p>'}
+      </div>`;
+  };
+  kutu.onclick = async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.filtre) { filtre = b.dataset.filtre; ciz(); }
+    if (b.dataset.sohbet) sohbetGoruntule(b.dataset.sohbet);
+    if (b.dataset.notlar) {
+      const n = await api(`/api/admin/notlar/${encodeURIComponent(b.dataset.notlar)}`);
+      modal(`<h2>${e(kisiler[b.dataset.notlar]?.ad || '')} · Notlar</h2>
+        ${n.notlar.map((x) => `<div class="kart ince yigin kucuk"><b>${x.sabit ? '📌 ' : ''}${e(x.baslik)}</b><span style="white-space:pre-wrap">${e(x.metin)}</span><span class="soluk kucuk-yazi">${tarih(x.guncelleme)}</span></div>`).join('')}
+        <button class="btn tam ikincil" data-kapat>Kapat</button>`);
+    }
+  };
+  ciz();
+}
+
+// Bir sohbetin tüm mesajları (silinenler dahil), salt okunur
+async function sohbetGoruntule(id) {
+  const m = modal(`<div data-ic>${yukleniyorHtml()}</div>`, { sinif: 'genis-modal' });
+  const ic = m.el.querySelector('[data-ic]');
+  let mesajlar = [];
+  let v;
+  const yukle = async (once) => {
+    v = await api(`/api/admin/sohbetler/${encodeURIComponent(id)}/mesajlar${once ? `?once=${once}` : ''}`);
+    mesajlar = [...v.mesajlar, ...mesajlar];
+    ciz();
+  };
+  const kisi = (uid) => v.kisiler[uid] || v.uyeler.find((u) => u.id === uid);
+  const icerik = (x) => {
+    if (x.tip === 'gif') return `<img src="${e(x.url)}" alt="GIF" style="max-width:180px;border-radius:12px">`;
+    if (x.dosya?.id) {
+      const url = `/api/admin/dosya/${e(x.dosya.id)}`;
+      const ad = `${e(x.dosya.ad || x.tip)} · ${boyutYaz(x.dosya.boyut)}`;
+      return x.dosya.mime?.startsWith('image/') ? `<a href="${url}" target="_blank" rel="noopener" data-dis><img src="${url}" alt="" style="max-width:180px;border-radius:12px"></a><span class="soluk kucuk-yazi">${ad}${x.tip === 'tek' ? ' · tek gösterimlik' : ''}</span>${x.metin ? `<span>${e(x.metin)}</span>` : ''}`
+        : `<a href="${url}" target="_blank" rel="noopener" data-dis>📎 ${ad}</a>`;
+    }
+    if (x.anket) return `<b>📊 ${e(x.anket.soru)}</b>${x.anket.secenekler.map((s, i) => `<span class="kucuk-yazi">${e(s)} — ${x.anket.oylar.filter((o) => o.i === i).length} oy</span>`).join('')}`;
+    if (x.tip === 'tek' || x.tip === 'gorsel' || x.tip === 'dosya') return '<span class="soluk">Dosya sunucudan silinmiş (30 gün)</span>';
+    return x.metin ? `<span style="white-space:pre-wrap">${e(x.metin)}</span>` : '<span class="soluk">(içerik temizlendi)</span>';
+  };
+  function ciz() {
+    const ad = v.sohbet.tip === 'genel' ? 'Genel sohbet' : v.sohbet.tip === 'grup' ? v.sohbet.ad : v.uyeler.map((u) => u.ad).join(' · ');
+    ic.innerHTML = `
+      <div class="yigin">
+        <h2>${e(ad)}</h2>
+        <span class="soluk kucuk-yazi">${v.uyeler.map((u) => `${e(u.ad)}${u.rol !== 'uye' ? ` (${u.rol === 'baskan' ? 'başkan' : 'yardımcı'})` : ''}`).join(', ')}</span>
+        ${v.devam ? '<button class="btn kucuk ikincil" data-daha>Daha eski mesajlar</button>' : ''}
+        ${mesajlar.map((x) => {
+    if (x.tip === 'sistem') return `<div class="sistem-mesaj"><span>${e(x.metin)}</span></div>`;
+    const k = kisi(x.gonderen_id);
+    return `<div class="kart ince yigin kucuk" style="${x.silindi ? 'border-color:var(--kirmizi)' : ''}">
+            <div class="satir arali kucuk-yazi"><b>${e(k?.ad || 'Silinmiş hesap')}</b><span class="soluk">${tarih(x.olusturma)} ${new Date(x.olusturma).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span></div>
+            ${x.silindi ? `<span class="kucuk-yazi" style="color:var(--kirmizi)">Herkesten silindi${x.silindi_tarihi ? ` · ${tarih(x.silindi_tarihi)}` : ''}</span>` : ''}
+            ${x.sikayetli ? '<span class="kucuk-yazi" style="color:var(--turuncu)">Şikayetli (30 gün saklanır)</span>' : ''}
+            ${icerik(x)}
+            ${x.duzenlendi ? '<span class="soluk kucuk-yazi">düzenlendi</span>' : ''}
+            ${!x.silindi || x.metin || x.dosya ? `<button class="btn kucuk tehlike" data-sil="${x.id}">${ikon('cop', 16)} Kalıcı sil</button>` : ''}
+          </div>`;
+  }).join('') || '<p class="soluk">Mesaj yok.</p>'}
+        <button class="btn tam ikincil" data-kapat>Kapat</button>
+      </div>`;
+  }
+  ic.onclick = async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-daha')) {
+      const enEski = mesajlar[0]?.id;
+      if (enEski) await yukle(enEski);
+    } else if (b.dataset.sil) {
+      if (!(await onay('Mesaj ve dosyası kalıcı olarak silinsin mi?', { evet: 'Sil', tehlike: true }))) return;
+      try {
+        await api(`/api/admin/mesajlar/${b.dataset.sil}`, { method: 'DELETE' });
+        mesajlar = [];
+        await yukle();
+        toast('Silindi');
+      } catch (err) { toast(err.message); }
+    }
+  };
+  try { await yukle(); } catch (err) { ic.innerHTML = `<div class="hata-kutu">${e(err.message)}</div>`; }
 }
 
 // ================= İstatistik =================

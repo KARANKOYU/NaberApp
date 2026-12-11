@@ -2,6 +2,7 @@ import { hata, metin, simdi, yeniId, jsonOku, tamsayi, GUN } from '../yardimci.j
 import { adminGerekli, kullaniciAdiDogrula, sifreDogrula, benzersizKod } from '../oturum.js';
 import { PLANLAR, SINIRLAR } from '../../public/js/planlar.js';
 import { testSil, testDosyalari, dosyaSuresiAyarla, sonucOlustur, testGetir, testOzeti, yerTutucular } from './testler.js';
+import { genelEkle, mesajSil, mesajSayisi, kullaniciSohbetTemizle } from './sohbet.js';
 
 const PLAN_ADLARI = Object.keys(PLANLAR);
 const RENK = /^#[0-9a-fA-F]{6}$/;
@@ -63,6 +64,7 @@ export const rotalar = [
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [id, ad, soyad, kadi, await c.env.sifre.hashle(sifre), plan, await benzersizKod(c.db), simdi()],
     );
+    await genelEkle(c.db, id);
     return { id };
   }],
 
@@ -115,6 +117,7 @@ export const rotalar = [
     if (u.id === ben.id || u.admin) throw hata(400, 'Yönetici hesabı silinemez');
     const testler = (await c.db.all('SELECT id FROM tests WHERE user_id = $1', [u.id])).map((r) => r.id);
     const dosyalar = await testDosyalari(c.db, testler);
+    await kullaniciSohbetTemizle(c, u.id);
     await c.db.run('DELETE FROM users WHERE id = $1', [u.id]);
     for (let i = 0; i < dosyalar.length; i += 50) {
       const p = dosyalar.slice(i, i + 50);
@@ -318,8 +321,8 @@ export const rotalar = [
     if (islem === 'sil') {
       if (r.hedef_tipi === 'test') {
         if (await c.db.get('SELECT 1 AS x FROM tests WHERE id = $1', [r.hedef_id])) await testSil(c, r.hedef_id);
-      } else if (r.hedef_tipi === 'mesaj' && c.env.mesajSil) {
-        await c.env.mesajSil(c, Number(r.hedef_id));
+      } else if (r.hedef_tipi === 'mesaj') {
+        await mesajSil(c, Number(r.hedef_id), { sert: true });
       } else if (r.hedef_tipi === 'paket' && c.env.paketSil) {
         await c.env.paketSil(c, r.hedef_id);
       } else if (r.hedef_tipi === 'kullanici') {
@@ -339,6 +342,11 @@ export const rotalar = [
       await c.db.run("UPDATE reports SET sonuc = 'askiya_alindi' WHERE id = $1", [r.id]);
     } else if (islem === 'kapat') {
       await c.db.run("UPDATE reports SET durum = 'kapali' WHERE id = $1", [r.id]);
+      // Açık şikayeti kalmayan mesaj artık 30 gün saklanmaz
+      if (r.hedef_tipi === 'mesaj') {
+        const acik = await c.db.get("SELECT 1 AS x FROM reports WHERE hedef_tipi = 'mesaj' AND hedef_id = $1 AND durum = 'acik'", [r.hedef_id]);
+        if (!acik) await c.db.run('UPDATE messages SET sikayetli = 0 WHERE id = $1', [Number(r.hedef_id) || 0]);
+      }
     } else {
       throw hata(400, 'Geçersiz işlem');
     }
@@ -355,7 +363,7 @@ export const rotalar = [
       cozum: await say('SELECT COUNT(*) AS n FROM attempts'),
       sikayet: await say("SELECT COUNT(*) AS n FROM reports WHERE durum = 'acik'"),
     };
-    if (c.env.mesajSayisi) sayilar.mesaj = await c.env.mesajSayisi(c);
+    sayilar.mesaj = await mesajSayisi(c);
     const dosya = await c.fdb.get('SELECT COUNT(*) AS n, COALESCE(SUM(boyut), 0) AS b FROM files');
     sayilar.dosya = Number(dosya.n);
     sayilar.dosya_bayt = Number(dosya.b);

@@ -50,5 +50,5 @@ Uygulamanın yapay zeka asistanı. Esprili ve ironik konuşur, uygulamanın öze
 ## Aşamalar
 
 1. **v1:** Hesaplar, admin paneli, test oluşturma/çözme, skor tablosu, paylaşma, test kapağı, karanlık/açık tema, Kumru v2 AI.
-2. **v2:** NaberApp (mesajlaşma), GIF'ler, kaydedilen GIF'ler, tepkiler.
+2. **v2:** NaberApp: arkadaş kodu ile ekleme, birebir sohbet, gruplar (Başkan/Yardımcı/Üye), Genel sohbet, kendine mesaj ve notlar, GIF ve kaydedilen GIF'ler, tepkiler, yanıtlama, düzenleme, herkesten silme, anket, dosya, tek gösterimlik fotoğraf, kaybolan mesajlar, sabitleme, sessize alma, @bahsetme, okundu bilgisi ve son görülme (gizlenebilir), engelleme, şikayet, çevrimdışı mesaj kuyruğu, telefonda mesaj/medya önbelleği.
 3. **v3:** Çıkartma yapıcı, PWA, Android APK (Capacitor, `android/`), Web Push bildirimleri.

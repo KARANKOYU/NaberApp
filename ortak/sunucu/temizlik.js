@@ -1,6 +1,7 @@
 // Günlük temizlik: vps'te node-cron, ucretsiz'de Cloudflare Cron Trigger çağırır.
 import { simdi, GUN } from './yardimci.js';
 import { testDosyalari, dosyalariSil, yerTutucular } from './rotalar/testler.js';
+import { sohbetTemizligi } from './rotalar/sohbet.js';
 
 export async function gunlukTemizlik(env) {
   const db = env.db;
@@ -28,11 +29,14 @@ export async function gunlukTemizlik(env) {
   await db.run('DELETE FROM istek_sinir WHERE bitis < $1', [now]);
   await db.run("DELETE FROM reports WHERE durum = 'kapali' AND olusturma < $1", [now - 90 * GUN]);
 
-  // 4) Sonraki aşamaların temizlikleri
+  // 4) NaberApp: kaybolan mesajlar, 30 günlük anketler, silinen mesaj içerikleri
+  Object.assign(rapor, await sohbetTemizligi(env, now));
+
+  // 5) Sonraki aşamaların temizlikleri
   for (const f of ekTemizlikler) Object.assign(rapor, await f(env, now));
 
   return rapor;
 }
 
-// v2/v3 modülleri buraya kendi temizlik fonksiyonlarını ekler
+// v3 modülleri buraya kendi temizlik fonksiyonlarını ekler
 export const ekTemizlikler = [];

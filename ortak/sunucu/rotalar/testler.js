@@ -1,4 +1,5 @@
-import { hata, metin, simdi, GUN, testId, rastgele, jsonOku, herkeseAcikKullanici, tamsayi } from '../yardimci.js';
+import { hata, metin, simdi, GUN, testId, rastgele, jsonOku, herkeseAcikKullanici, tamsayi, iyelik } from '../yardimci.js';
+import { sistemMesaji, GENEL } from './sohbet.js';
 import { girisGerekli } from '../oturum.js';
 import { planBilgi, SINIRLAR, TEPKILER } from '../../public/js/planlar.js';
 import { sinirla } from '../sinir.js';
@@ -361,9 +362,11 @@ export const rotalar = [
       sql: 'INSERT INTO attempt_answers (attempt_id, question_id, secilen_index) VALUES ($1, $2, $3)',
       params: [a.id, qid, s],
     })));
-    if (c.env.sistemMesaji) {
-      // v2: genel sohbete bilgi satırı
-      await c.env.sistemMesaji(c, `${isim}, ${t.sahip_ad} adlı kişinin testini çözdü: ${puan}/${toplam}`, { testId: t.id });
+    // Genel sohbete bilgi satırı: "Mert, Kraliso'nun testini çözdü: 6/10"
+    try {
+      await sistemMesaji(c.db, GENEL, `${isim}, ${iyelik(t.sahip_ad)} testini çözdü${toplam ? `: ${puan}/${toplam}` : ''}`, `/test/${t.id}`);
+    } catch (e) {
+      console.error('sistem mesajı yazılamadı', e?.message);
     }
     return { deneme_id: a.id, anahtar };
   }],

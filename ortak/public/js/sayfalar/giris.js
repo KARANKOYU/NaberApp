@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { e, ikon } from '../ui.js';
-import { oturumYenile, git, bilgilendirmeler } from '../app.js';
+import { oturumYenile, git, bilgilendirmeler, naberBaslat } from '../app.js';
 
 export default async function giris(el) {
   el.innerHTML = `
@@ -39,6 +39,7 @@ export default async function giris(el) {
       sessionStorage.removeItem('donus');
       await git(donus, { degistir: true });
       bilgilendirmeler();
+      naberBaslat();
     } catch (err) {
       hataEl.textContent = err.message;
       hataEl.classList.remove('gizli');

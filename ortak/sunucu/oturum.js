@@ -84,10 +84,15 @@ export async function adminHazirla(env) {
   const mevcut = await env.db.get('SELECT id, admin FROM users WHERE kullanici_adi = $1', [ad]);
   if (!mevcut) {
     const hash = await env.sifre.hashle(env.ayar.ADMIN_PASSWORD);
+    const id = yeniId();
     await env.db.run(
       `INSERT INTO users (id, ad, soyad, kullanici_adi, sifre_hash, plan, admin, arkadas_kodu, olusturma)
        VALUES ($1, $2, $3, $4, $5, 'kral', 1, $6, $7)`,
-      [yeniId(), 'Yönetici', '', ad, hash, await benzersizKod(env.db), simdi()],
+      [id, 'Yönetici', '', ad, hash, await benzersizKod(env.db), simdi()],
+    );
+    await env.db.run(
+      "INSERT INTO chat_members (chat_id, user_id, rol, katilma) VALUES ('genel', $1, 'uye', 0) ON CONFLICT (chat_id, user_id) DO NOTHING",
+      [id],
     );
   } else if (!mevcut.admin) {
     await env.db.run('UPDATE users SET admin = 1 WHERE id = $1', [mevcut.id]);

@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { e, ikon, modal, toast } from './ui.js';
 import { durum } from './durum.js';
+import * as senkron from './naber/senkron.js';
 
 const sayfalar = {
   giris: () => import('./sayfalar/giris.js'),
@@ -13,6 +14,11 @@ const sayfalar = {
   admin: () => import('./sayfalar/admin.js'),
   kumru: () => import('./sayfalar/kumru.js'),
   yakinda: () => import('./sayfalar/yakinda.js'),
+  naberapp: () => import('./sayfalar/naberapp.js'),
+  sohbet: () => import('./sayfalar/sohbet.js'),
+  sohbetBilgi: () => import('./sayfalar/sohbetBilgi.js'),
+  yeniGrup: () => import('./sayfalar/yeniGrup.js'),
+  notlar: () => import('./sayfalar/notlar.js'),
 };
 
 // [desen, sayfa, girişGerekli, menüSekmesi]
@@ -26,7 +32,11 @@ const ROTALAR = [
   [/^\/ayarlar$/, 'ayarlar', true, null],
   [/^\/admin$/, 'admin', true, null],
   [/^\/kumru$/, 'kumru', true, null],
-  [/^\/naberapp(\/.*)?$/, 'yakinda', true, 'naberapp', { bolum: 'naberapp' }],
+  [/^\/naberapp$/, 'naberapp', true, 'naberapp'],
+  [/^\/naberapp\/yeni-grup$/, 'yeniGrup', true, 'naberapp'],
+  [/^\/naberapp\/notlar$/, 'notlar', true, 'naberapp'],
+  [/^\/naberapp\/s\/([A-Za-z0-9_-]{1,40})$/, 'sohbet', true, false],
+  [/^\/naberapp\/s\/([A-Za-z0-9_-]{1,40})\/bilgi$/, 'sohbetBilgi', true, 'naberapp'],
   [/^\/cikartma(\/.*)?$/, 'yakinda', true, 'cikartma', { bolum: 'cikartma' }],
 ];
 
@@ -146,6 +156,12 @@ export async function bilgilendirmeler() {
   }
 }
 
+// NaberApp yoklaması her sayfada (rozet için) çalışır; sohbet ekranında hızlanır
+export function naberBaslat() {
+  if (durum.ben) senkron.baslat().catch(() => {});
+}
+senkron.menuBagla(() => menuYenile());
+
 async function basla() {
   try {
     const r = await oturumYenile();
@@ -156,6 +172,7 @@ async function basla() {
   }
   await yukle();
   bilgilendirmeler();
+  naberBaslat();
 }
 
 basla();

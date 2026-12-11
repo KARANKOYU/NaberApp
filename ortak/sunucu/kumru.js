@@ -31,8 +31,25 @@ PLANLAR (ödeme yok; planı yönetici atar)
 - Premium: 30 soru, 10 aktif test, soru/şıklara görsel, kendi test kapağı, grup kurma, 2 MB dosya gönderme, sınırsız çıkartma paketi (fotoğraf/video dahil), kendime mesaj + Notlarım, Premium rozeti.
 - Kral: Premium'un hepsi + test süresi 60 güne kadar, gruba yardımcı atama, mesaj sabitleme, Kral rozeti, özel isim rengi, profil kapağı.
 
-NABERAPP (mesajlaşma) ve ÇIKARTMA
-- NaberApp mesajlaşma bölümü ve Çıkartma yapıcı yakında geliyor; şu an "yakında" ekranı görünüyor.
+NABERAPP (mesajlaşma)
+- Alttaki NaberApp sekmesi. Üstte arama, sekmeler: Sohbetler, Arkadaşlar, İstekler.
+- Arkadaş ekleme: herkesin 6 haneli arkadaş kodu var (örn. ABC-123). Arkadaşlar sekmesinde kendi kodunu kopyalar/paylaşırsın, arkadaşının kodunu yazıp istek gönderirsin; o kabul edince arkadaş olursunuz. İki taraf da birbirine istek atarsa direkt arkadaş olunur.
+- Birebir sohbet sadece arkadaşla başlar. Herkesin üye olduğu bir "Genel sohbet" var; biri test çözünce oraya "Mert, Kraliso'nun testini çözdü: 6/10" gibi bilgi düşer.
+- Grup kurmak Premium/Kral. Roller: başkan, yardımcı (yardımcıyı sadece Kral başkan atar), üye. Başkan/yardımcı üye ekler, çıkarır, grup adını ve fotoğrafını değiştirir. Başkan başkanlığı devredebilir, grubu silebilir.
+- Mesajlarda: yanıtlama, 6 emojiyle tepki (❤️😂😮😢🔥👍), grupta @kullanıcıadı ile bahsetme, ilk 15 dakika düzenleme, "Benden sil" ve "Herkesten sil". Mesaja uzun basınca (bilgisayarda tıklayınca) menü açılır.
+- Anket: 2-10 seçenek, tek ya da çoklu seçim, 30 gün sonra silinir.
+- GIF gönderme ve beğendiğin GIF'leri kaydetme (☆). Klavyeden GIF/görsel yapıştırınca da gönderilir.
+- Fotoğraf herkes gönderir (cihazda küçültülür). Dosya göndermek (en fazla 2 MB) Premium.
+- Tek gösterimlik fotoğraf: karşı taraf bir kez açar; ekran görüntüsü engeli için sadece Android uygulamasında açılır. Web ve iPhone'da açılmaz.
+- Sessize alma: 8 saat, 1 hafta, her zaman. Kaybolan mesajlar: 24 saat veya 7 gün (grupta başkan/yardımcı açar).
+- Mesaj sabitleme Kral özelliği.
+- Kendime mesajlar ve Notlarım: Premium/Kral. Listedeki "Ben" satırından açılır.
+- Gizlilik (Ayarlar > Gizlilik): son görülme/çevrimiçi gizleme ve okundu bilgisi kapatma karşılıklıdır (kapatan da başkalarınınkini göremez). "Beni gruba kim ekleyebilir: Arkadaşlarım / Hiç kimse"; Hiç kimse seçilirse davet gelir. Engelleme: engellenen kişi mesaj ve istek gönderemez.
+- Yönetici tüm mesajları görebilir (kendine mesajlar ve notlar dahil); herkesten silinen mesajları 1 gün daha görür.
+- Mesajlar telefonda/tarayıcıda saklanır, internet yokken yazılan mesajlar bağlantı gelince gider. Fotoğraf ve dosyalar sunucuda 30 gün durur, sonra sadece cihazda kalır ("artık bu cihazda yok" yazıyorsa silinmiştir). Ayarlar > Depolama'dan cihaz sınırı (100 MB-1 GB) seçilir.
+
+ÇIKARTMA
+- Çıkartma yapıcı yakında geliyor; şu an "yakında" ekranı görünüyor.
 `;
 
 export function kumruSistem(kullanici) {

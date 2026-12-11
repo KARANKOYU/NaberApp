@@ -38,6 +38,7 @@ export default async function admin(el, { sorgu }) {
     <div id="icerik">${yukleniyorHtml()}</div>
   </div>`;
   const kutu = el.querySelector('#icerik');
+  el.querySelector('.sekme[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   const f = { kullanicilar, testler, hazir, sikayetler, sohbetler, istatistik }[bolum];
   await f(kutu);
 }

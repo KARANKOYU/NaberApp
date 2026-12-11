@@ -1,0 +1,18 @@
+# Günlük temizlik Worker'ı: Pages ile AYNI D1 veritabanlarına bağlanır.
+# database_id değerlerini ../wrangler.toml ile aynı yap.
+name = "tanima-testi-cron"
+main = "index.js"
+compatibility_date = "2025-09-01"
+
+[triggers]
+crons = ["0 3 * * *"]   # Her gün 03:00 UTC (Türkiye saatiyle 06:00)
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tanima-ana"
+database_id = "00000000-0000-0000-0000-000000000001"
+
+[[d1_databases]]
+binding = "DOSYALAR"
+database_name = "tanima-dosyalar"
+database_id = "00000000-0000-0000-0000-000000000002"

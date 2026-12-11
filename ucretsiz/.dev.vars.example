@@ -1,0 +1,9 @@
+# Yerel geliştirme için: bu dosyayı .dev.vars olarak kopyala ve doldur.
+# Canlıda bunları "wrangler pages secret put AD" ile Cloudflare secret olarak gir.
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=
+SESSION_SECRET=
+GIPHY_API_KEY=
+GROQ_API_KEY=
+GEMINI_API_KEY=
+ELEVENLABS_API_KEY=

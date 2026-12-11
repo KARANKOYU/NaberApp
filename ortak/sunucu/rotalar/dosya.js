@@ -82,6 +82,8 @@ export const rotalar = [
       'content-security-policy': "default-src 'none'; sandbox",
       'content-length': String(veri.length),
     };
+    // Kalıcı/herkese açık görseller CDN önbelleğine alınabilir (mesaj dosyaları alınmaz)
+    if (['kapak', 'soru', 'cikartma', 'grup', 'profil'].includes(f.tip)) h['x-onbellek'] = '1';
     if (!gorselMi) {
       const ad = (f.ad || 'dosya').replace(/[^\w.\-]+/g, '_');
       h['content-disposition'] = `attachment; filename="${ad}"`;

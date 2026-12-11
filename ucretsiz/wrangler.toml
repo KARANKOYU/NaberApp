@@ -1,0 +1,18 @@
+# Cloudflare Pages projesi (README'deki adımlara bak)
+name = "tanima-testi"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-09-01"
+
+# Ana veritabanı (kullanıcılar, testler, mesajlar...)
+[[d1_databases]]
+binding = "DB"
+database_name = "tanima-ana"
+database_id = "00000000-0000-0000-0000-000000000001"   # wrangler d1 create tanima-ana çıktısındaki id
+migrations_dir = "migrations"
+
+# Dosyalar ayrı veritabanında (BLOB). Workers KV kullanılmıyor (günde 1.000 yazma sınırı).
+[[d1_databases]]
+binding = "DOSYALAR"
+database_name = "tanima-dosyalar"
+database_id = "00000000-0000-0000-0000-000000000002"   # wrangler d1 create tanima-dosyalar çıktısındaki id
+migrations_dir = "migrations-dosyalar"

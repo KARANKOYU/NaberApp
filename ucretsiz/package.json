@@ -1,0 +1,18 @@
+{
+  "name": "tanima-testi-ucretsiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Beni Ne Kadar Tanıyorsun + NaberApp — Ücretsiz versiyon (Cloudflare Pages + Functions + D1 + Cron Trigger)",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "dev": "node build.js && wrangler pages dev --port 8788",
+    "db:yerel": "wrangler d1 migrations apply tanima-ana --local && wrangler d1 migrations apply tanima-dosyalar --local",
+    "db:uzak": "wrangler d1 migrations apply tanima-ana --remote && wrangler d1 migrations apply tanima-dosyalar --remote",
+    "deploy": "node build.js && wrangler pages deploy",
+    "cron:deploy": "wrangler deploy -c cron/wrangler.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

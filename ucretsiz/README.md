@@ -86,6 +86,9 @@ npm run cron:deploy
 `cron/wrangler.toml` içinde `crons = ["0 3 * * *"]` (her gün 03:00 UTC = Türkiye 06:00). Cloudflare panelinde Workers & Pages → `tanima-testi-cron` → Settings → Triggers altında görünür. Yaptıkları:
 - Süresi dolan testleri ve cevaplarını siler.
 - 30 günü dolan mesaj dosyalarını ve yetim yüklemeleri dosya veritabanından siler.
+- Süresi dolan kaybolan mesajları ve anketleri (30 gün) siler.
+- Herkesten silinen mesajların içeriğini 1 gün sonra kalıcı siler (şikayet edildiyse 30 gün).
+- Üyesi kalmayan sohbetleri, 30 günden eski arkadaşlık isteklerini ve grup davetlerini siler.
 - Eski oturumları ve sayaçları temizler.
 
 ### Git ile otomatik yayın (isteğe bağlı)
@@ -95,11 +98,12 @@ Cloudflare panelinde Pages projesini GitHub'a bağlayabilirsin: Root directory `
 
 | Sınır (ücretsiz) | Karar |
 |---|---|
-| Functions: günde 100.000 istek | Statik dosyalar (HTML/CSS/JS/görseller) Functions'a gitmez, ücretsizdir. Sadece `/api/*` ve `/test/*` sayılır. Mesajlaşmada tek bir `/api/guncellemeler` uç noktası, arka planda sorgulama yok (v2). |
+| Functions: günde 100.000 istek | Statik dosyalar (HTML/CSS/JS/görseller) Functions'a gitmez, ücretsizdir. Sadece `/api/*` ve `/test/*` sayılır. NaberApp tek bir `/api/guncellemeler` uç noktasıyla sorgular: açık sohbet 4 sn, sohbet listesi 15 sn, diğer sayfalar 60 sn; sekme arka plandayken hiç istek atmaz. 30 kişi günde ortalama 1 saat sohbet ekranında kalsa ≈ 27.000 istek eder. |
 | İstek başına 10 ms CPU | Şifreler PBKDF2-SHA256 **25.000 tur** ile hash'lenir (Node'da ölçüm: 20k tur ≈ 2,8 ms, 50k ≈ 6,9 ms; yani ≈ 3,5 ms). Hash formatı tur sayısını içerir (`pbkdf2$25000$...`); ileride artırılabilir. Görsel sıkıştırma tarayıcıda yapılır. |
-| D1: günde 5M satır okuma / 100k yazma | Sorgular indeksli; sayaçlar 30 sn'de bir toplu yazılır. |
+| D1: günde 5M satır okuma / 100k yazma | Sorgular indeksli; sayaçlar 30 sn'de bir toplu yazılır. Mesajlaşmada tek satırlık genel bir değişim sayacı (`sayac`) var: hiçbir şey değişmemişse bir sorgulama ≈ 3 satır okur. Sohbet başına `guncelleme` zamanı sadece değişen sohbetlerin okunmasını sağlar. Okundu bilgisi sadece birebir sohbetlerde yayılır, "son görülme" en fazla dakikada bir yazılır. Mesajlar ve medya telefonda saklanır; aynı mesaj ikinci kez indirilmez. |
 | D1: veritabanı başına 500 MB, satır başına 2 MB | Dosyalar ayrı `tanima-dosyalar` veritabanında; dosya başına en fazla ~2 MB (1.990.000 bayt). Görseller yüklenmeden önce tarayıcıda WebP'ye sıkıştırılır. |
 | Workers KV: günde 1.000 yazma | KV hiç kullanılmıyor. |
+| D1: sorgu başına 100 parametre | Uzun `IN (...)` listeleri parçalara bölünür. |
 
 Admin → İstatistik bölümü bugünkü istek / okuma / yazma sayılarını ve iki veritabanının boyutunu gösterir; %80'i geçen sınır kırmızı uyarı verir. Bu sayılar yaklaşıktır (her sunucu örneği kendi sayacını 30 saniyede bir yazar); kesin rakam Cloudflare panelindedir.
 

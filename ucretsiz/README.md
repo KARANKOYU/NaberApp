@@ -69,20 +69,24 @@ Her biri için komut değeri sorar:
 npx wrangler pages secret put ADMIN_USERNAME
 npx wrangler pages secret put ADMIN_PASSWORD
 npx wrangler pages secret put SESSION_SECRET      # openssl rand -hex 32
-npx wrangler pages secret put GROQ_API_KEY        # Kumru v2 AI (isteğe bağlı)
-npx wrangler pages secret put GEMINI_API_KEY      # Kumru yedeği (isteğe bağlı)
+npx wrangler pages secret put GROQ_API_KEY        # Kumru v2 AI + sesli mesajı yazıya çevirme (isteğe bağlı)
+npx wrangler pages secret put GEMINI_API_KEY      # Kumru ve yazıya çevirme yedeği (isteğe bağlı)
 npx wrangler pages secret put GIPHY_API_KEY       # GIF (v2, isteğe bağlı)
 ```
 Secret ekledikten sonra yeniden yayınla: `npm run deploy`. İlk admin hesabı ilk istekte otomatik oluşur. Admin şifresi her zaman `ADMIN_PASSWORD` secret'ından kontrol edilir.
 
 Boş bırakılan anahtarın özelliği sessizce gizlenir.
 
-### 5) Cron Trigger (günlük temizlik)
+### 5) Cron Trigger (günlük temizlik + zamanlanmış mesajlar)
 Pages Functions zamanlanmış görev çalıştıramadığı için temizlik, aynı D1 veritabanlarına bağlı küçük bir Worker'dır:
 ```bash
 npm run cron:deploy
 ```
-`cron/wrangler.toml` içinde `crons = ["0 3 * * *"]` (her gün 03:00 UTC = Türkiye 06:00). Cloudflare panelinde Workers & Pages → `tanima-testi-cron` → Settings → Triggers altında görünür. Yaptıkları:
+`cron/wrangler.toml` içinde `crons = ["0 3 * * *", "*/5 * * * *"]`. Cloudflare panelinde Workers & Pages → `tanima-testi-cron` → Settings → Triggers altında görünür.
+
+**5 dakikada bir:** vakti gelen zamanlanmış mesajları gönderir. Biri uygulamayı açıksa mesaj zaten ilk yoklamada (en geç ~15 sn) gider; cron, kimse bakmıyorken de gitmesi içindir (vps'te bu iş dakikada bir çalışır). Ücretsiz planda günde 288 çalışma, boşsa 1 satır okur.
+
+**Her gün 03:00 UTC (Türkiye 06:00):**
 - Süresi dolan testleri ve cevaplarını siler.
 - 30 günü dolan mesaj dosyalarını ve yetim yüklemeleri dosya veritabanından siler.
 - Süresi dolan kaybolan mesajları ve anketleri (30 gün) siler.
@@ -103,6 +107,9 @@ Cloudflare panelinde Pages projesini GitHub'a bağlayabilirsin: Root directory `
 | D1: veritabanı başına 500 MB, satır başına 2 MB | Dosyalar ayrı `tanima-dosyalar` veritabanında; dosya başına en fazla ~2 MB (1.990.000 bayt). Görseller yüklenmeden önce tarayıcıda WebP'ye sıkıştırılır. |
 | Workers KV: günde 1.000 yazma | KV hiç kullanılmıyor. |
 | D1: sorgu başına 100 parametre | Uzun `IN (...)` listeleri parçalara bölünür. |
+| Sesli mesaj | Ses tarayıcıda Opus 32 kbps kaydedilir (2 dakika ≈ 480 KB), diğer dosyalar gibi `tanima-dosyalar`'a gider ve 30 gün sonra silinir. |
+| Groq Whisper (yazıya çevirme): günde 2.000 istek / 28.800 ses saniyesi | Her mesaj bir kez çevrilir ve metin veritabanında saklanır. Plan başına günlük hak (Normal 5, Premium 30, Kral 100; Kumru sesli sohbet 10/50/150). Kota dolunca Gemini yedeği kullanılır; o da yoksa kullanıcı "Şu an yoğunluk var" görür. Admin İstatistik'te "Yapay zeka (bugün)" bölümü %80'de uyarır. |
+| Sesli okuma | ElevenLabs kullanılmıyor. "Dinle" ve Kumru'nun hoparlörü telefonun kendi sesini (`speechSynthesis`) kullanır; sunucuya istek gitmez. |
 
 Admin → İstatistik bölümü bugünkü istek / okuma / yazma sayılarını ve iki veritabanının boyutunu gösterir; %80'i geçen sınır kırmızı uyarı verir. Bu sayılar yaklaşıktır (her sunucu örneği kendi sayacını 30 saniyede bir yazar); kesin rakam Cloudflare panelindedir.
 

@@ -64,6 +64,7 @@ export default async function ayarlar(el) {
       <div class="kart ince yigin kucuk kucuk-yazi">
         <span>Testte en fazla <b>${p.soru}</b> soru · aynı anda <b>${p.aktifTest}</b> aktif test · test süresi <b>${p.maxGun === 30 ? '30 gün' : `${p.maxGun} güne kadar`}</b></span>
         <span>Görsel ekleme: <b>${p.gorsel ? 'var' : 'yok'}</b> · Kendi kapağın: <b>${p.kapak ? 'var' : 'yok'}</b></span>
+        <span>Sesli mesaj <b>${p.sesSure / 60} dakikaya</b> kadar · Yazıya çevir günde <b>${p.ceviri}</b> · Kumru sesli sohbet günde <b>${p.kumruSes}</b> soru</span>
         <span class="soluk">Ödeme sistemi yok; planı yönetici atar.</span>
       </div>
     </section>

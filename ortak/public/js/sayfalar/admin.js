@@ -531,7 +531,7 @@ async function istatistik(kutu) {
   const r = await api('/api/admin/istatistik');
   const s = r.sayilar;
   const kutucuk = (ad, n) => `<div class="kart"><span class="soluk kucuk-yazi">${ad}</span><b>${n}</b></div>`;
-  const kullanim = r.kullanim.map((k) => {
+  const satirlar = (liste) => liste.map((k) => {
     const oran = k.sinir ? k.kullanilan / k.sinir : null;
     const yaz = (v) => (k.birim === 'bayt' ? boyutYaz(v) : Number(v).toLocaleString('tr-TR'));
     return `
@@ -542,7 +542,9 @@ async function istatistik(kutu) {
         ${k.not ? `<span class="soluk kucuk-yazi">${e(k.not)}</span>` : ''}
       </div>`;
   }).join('');
-  const uyariVar = r.kullanim.some((k) => k.sinir && k.kullanilan / k.sinir >= 0.8);
+  const kullanim = satirlar(r.kullanim);
+  const ai = r.ai || [];
+  const uyariVar = [...r.kullanim, ...ai].some((k) => k.sinir && k.kullanilan / k.sinir >= 0.8);
   kutu.innerHTML = `
     <div class="yigin buyuk">
       ${uyariVar ? '<div class="hata-kutu"><b>Dikkat:</b> Kullanım sınırlarından biri %80\'i geçti.</div>' : ''}
@@ -558,6 +560,7 @@ async function istatistik(kutu) {
         <b>${r.platform === 'cloudflare' ? 'Cloudflare ücretsiz kota (bugün)' : 'Sunucu kullanımı'}</b>
         ${kullanim}
       </section>
+      ${ai.length ? `<section class="kart yigin"><b>Yapay zeka (bugün)</b>${satirlar(ai)}</section>` : ''}
     </div>`;
 }
 

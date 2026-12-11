@@ -1,11 +1,12 @@
 import { api } from '../api.js';
 import {
-  e, ikon, toast, modal, onay, kapakHtml, kalanGun, iyelik, belirtme, paylas, kopyala, yukleniyorHtml,
+  e, ikon, toast, modal, onay, kapakHtml, kalanGun, iyelik, belirtme, paylas, kopyala, yukleniyorHtml, uzunBas,
 } from '../ui.js';
 import { durum } from '../durum.js';
 import { git } from '../app.js';
 import { SINIRLAR, TEPKILER } from '../planlar.js';
 import { kumruBaslik, KUMRU_UYARI } from './kumru.js';
+import { konus, sustur, konusuyorMu, konusmaVar } from '../konusma.js';
 
 const HARF = 'ABCD';
 const COZULENLER = 'cozulenler';
@@ -222,7 +223,7 @@ async function sonucGoster(el, veri, denemeId, anahtar, tekrar) {
     <section class="kumru-kart" id="kumru">
       ${kumruBaslik('Sonucunu yorumluyor')}
       <p id="yorum" style="margin:0;font-size:15px">${d.ai_yorum ? e(d.ai_yorum) : '<span class="satir soluk"><span class="donen kucuk"></span> Kumru düşünüyor…</span>'}</p>
-      ${oz.ses ? `<button class="btn orta-boy ikincil" id="dinle" ${d.ai_yorum ? '' : 'disabled'}>${ikon('ses', 20)} Dinle</button>` : ''}
+      ${konusmaVar() ? `<button class="btn orta-boy ikincil" id="dinle" ${d.ai_yorum ? '' : 'disabled'}>${ikon('ses', 20)} Dinle</button>` : ''}
       <p class="kumru-uyari">${KUMRU_UYARI}</p>
     </section>` : ''}
 
@@ -275,32 +276,12 @@ async function kumruYorum(el, t, d, anahtar) {
     }
   }
   if (!dinle) return;
-  let ses = null;
-  let sesUrl = null;
-  dinle.onclick = async () => {
-    if (ses && !ses.paused) {
-      ses.pause();
-      ses.currentTime = 0;
-      dinle.innerHTML = `${ikon('ses', 20)} Dinle`;
-      return;
-    }
-    try {
-      if (!sesUrl) {
-        dinle.disabled = true;
-        dinle.innerHTML = '<span class="donen kucuk"></span> Hazırlanıyor…';
-        const res = await api('/api/ai/seslendir', { method: 'POST', body: { test_id: t.id, deneme_id: d.id, anahtar } });
-        sesUrl = URL.createObjectURL(await res.blob());
-        ses = new Audio(sesUrl);
-        ses.onended = () => { dinle.innerHTML = `${ikon('ses', 20)} Dinle`; };
-      }
-      dinle.disabled = false;
-      dinle.innerHTML = `${ikon('durdur', 20)} Durdur`;
-      await ses.play();
-    } catch (err) {
-      dinle.disabled = false;
-      dinle.innerHTML = `${ikon('ses', 20)} Dinle`;
-      toast(err.message || 'Ses çalınamadı');
-    }
+  // Telefonun kendi sesiyle okur (sunucuya istek yok)
+  const dugme = (calisiyor) => { dinle.innerHTML = calisiyor ? `${ikon('durdur', 20)} Durdur` : `${ikon('ses', 20)} Dinle`; };
+  dinle.onclick = () => {
+    if (konusuyorMu()) { sustur(); dugme(false); return; }
+    dugme(true);
+    konus(d.ai_yorum, { bitince: () => dugme(false) });
   };
 }
 
@@ -370,27 +351,54 @@ async function skorTablosu(kutu, testId, { benimDeneme, sahip }) {
     </div>`;
   }).join('')}</div>`;
 
+  function tepkiModal(did) {
+    const mevcut = r.skorlar.find((x) => x.id === did)?.benim_tepkim;
+    const m = modal(`
+      <h2>Tepki ver</h2>
+      <div class="tepki-sec">${TEPKILER.map((em) => `<button class="${mevcut === em ? 'secili' : ''}" data-em="${em}" aria-label="${em}">${em}</button>`).join('')}</div>
+      ${mevcut ? '<button class="btn tam ikincil" data-em="">Tepkiyi kaldır</button>' : ''}`);
+    m.el.addEventListener('click', async (e2) => {
+      const b = e2.target.closest('[data-em]');
+      if (!b) return;
+      m.kapat();
+      try {
+        await api(`/api/testler/${testId}/tepki`, { method: 'POST', body: { deneme_id: did, emoji: b.dataset.em || null } });
+        skorTablosu(kutu, testId, { benimDeneme, sahip });
+      } catch (err) { toast(err.message); }
+    });
+  }
+
+  // Satıra uzun bas / sağ tık: o satırın menüsü
+  function satirMenu(did) {
+    const sk = r.skorlar.find((x) => x.id === did);
+    if (!sk) return;
+    const m = modal(`
+      <h2>${e(sk.isim)} · ${sk.toplam ? `${sk.puan}/${sk.toplam}` : 'Anket'}</h2>
+      <div class="menu-liste">
+        ${durum.ben ? `<button class="menu-oge" data-x="tepki"><span class="menu-ikon">${ikon('gulen', 18)}</span>Tepki ver</button>` : ''}
+        ${yetkili ? `<button class="menu-oge" data-x="cevap"><span class="menu-ikon">${ikon('liste', 18)}</span>Cevapları gör</button>` : ''}
+        <button class="menu-oge" data-x="kopyala"><span class="menu-ikon">${ikon('kopyala', 18)}</span>Kopyala</button>
+      </div>`);
+    m.el.addEventListener('click', (e2) => {
+      const x = e2.target.closest('[data-x]')?.dataset.x;
+      if (!x) return;
+      m.kapat();
+      if (x === 'tepki') tepkiModal(did);
+      if (x === 'cevap') cevapModal(testId, did);
+      if (x === 'kopyala') kopyala(`${sk.sira}. ${sk.isim}: ${sk.toplam ? `${sk.puan}/${sk.toplam}` : 'anket'}`);
+    });
+  }
+  kutu._satirMenu = satirMenu;
+  if (!kutu._uzun) {
+    kutu._uzun = true;
+    uzunBas(kutu, '.tablo-satir', (satir) => kutu._satirMenu?.(Number(satir.dataset.id)));
+  }
+
   kutu.onclick = async (ev) => {
     const c = ev.target.closest('[data-cevap]');
     if (c) return cevapModal(testId, Number(c.dataset.cevap));
     const tp = ev.target.closest('[data-tepki]');
-    if (tp) {
-      const did = Number(tp.dataset.tepki);
-      const mevcut = r.skorlar.find((x) => x.id === did)?.benim_tepkim;
-      const m = modal(`
-        <h2>Tepki ver</h2>
-        <div class="tepki-sec">${TEPKILER.map((em) => `<button class="${mevcut === em ? 'secili' : ''}" data-em="${em}" aria-label="${em}">${em}</button>`).join('')}</div>
-        ${mevcut ? '<button class="btn tam ikincil" data-em="">Tepkiyi kaldır</button>' : ''}`);
-      m.el.addEventListener('click', async (e2) => {
-        const b = e2.target.closest('[data-em]');
-        if (!b) return;
-        m.kapat();
-        try {
-          await api(`/api/testler/${testId}/tepki`, { method: 'POST', body: { deneme_id: did, emoji: b.dataset.em || null } });
-          skorTablosu(kutu, testId, { benimDeneme, sahip });
-        } catch (err) { toast(err.message); }
-      });
-    }
+    if (tp) tepkiModal(Number(tp.dataset.tepki));
   };
 }
 

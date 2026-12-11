@@ -32,10 +32,10 @@ ucretsiz/   Cloudflare Pages + Pages Functions + D1 + Cron Trigger (tamamen ücr
 
 ## Ayar değişkenleri (iki versiyonda aynı)
 
-`ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `GIPHY_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `ELEVENLABS_API_KEY` (vps'te ek olarak `PORT`, `DATABASE_URL`).
+`ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `GIPHY_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` (vps'te ek olarak `PORT`, `DATABASE_URL`).
 
 - İlk admin hesabı `ADMIN_USERNAME` / `ADMIN_PASSWORD` ile otomatik oluşur.
-- Bir anahtar boşsa o özellik sessizce gizlenir (ör. `ELEVENLABS_API_KEY` yoksa "Dinle" butonu görünmez).
+- Bir anahtar boşsa o özellik sessizce gizlenir (ör. `GIPHY_API_KEY` yoksa GIF butonu görünmez).
 - Anahtarlar sadece sunucuda kullanılır, tarayıcıya hiç gitmez.
 
 ## Kumru v2 AI
@@ -43,12 +43,25 @@ ucretsiz/   Cloudflare Pages + Pages Functions + D1 + Cron Trigger (tamamen ücr
 Uygulamanın yapay zeka asistanı. Esprili ve ironik konuşur, uygulamanın özelliklerini bilir, altyapısını (hangi servis/model) asla söylemez. Her Kumru ekranının altında "Kumru beyinsizdir ve hata yapabilir." yazar.
 
 - **Test oluştururken soru önerir** (kişiye özel soru ve şıklar; kullanıcı seçer, düzenler, doğru cevabı kendisi işaretler).
-- **Sonuç ekranında puanı yorumlar.** "Dinle" butonu yorumu sesli okur (sadece basınca istek atar).
-- **"Kumru v2 AI'a sor"** ekranında uygulamayla ilgili soruları cevaplar.
-- Kullanıcı başına dakikada 10 istek sınırı vardır.
+- **Sonuç ekranında puanı yorumlar.** "Dinle" butonu yorumu telefonun kendi sesiyle okur (sunucuya istek atmaz).
+- **"Kumru v2 AI'a sor"** ekranında uygulamayla ilgili soruları cevaplar. Cevapların altındaki hoparlör telefonun sesiyle okur.
+- **Sesli sohbet:** büyük mikrofona basılı tut, konuş, bırak (telsiz gibi). Soru yazıya çevrilir, cevap kısa olur ve sesli okunur. Kumru konuşurken mikrofona basınca susar.
+- **Sesli mesajı yazıya çevirir** (NaberApp'te "Yazıya çevir"). Bir mesaj bir kez çevrilir, sohbetteki herkes görür.
+- Kullanıcı başına dakikada 10 istek sınırı vardır. Yazıya çevirme önce Groq Whisper'la (`whisper-large-v3-turbo`, Türkçe), hata ya da günlük kota dolarsa Gemini'yle yapılır. Admin İstatistik'te günlük Whisper kullanımı (istek ve saniye) görünür, %80'de uyarı çıkar.
+
+### Plan sınırları (sunucuda kontrol edilir)
+
+| Özellik | Normal | Premium | Kral |
+|---|---|---|---|
+| Sesli mesaj süresi | 1 dk | 2 dk | 2 dk |
+| Yazıya çevir | günde 5 | günde 30 | günde 100 |
+| Kumru sesli sohbet | günde 10 soru | günde 50 soru | günde 150 soru |
+
+Daha önce çevrilmiş bir mesajın metnini görmek hak harcamaz. Günler Türkiye saatiyle 00:00'da yenilenir.
 
 ## Aşamalar
 
 1. **v1:** Hesaplar, admin paneli, test oluşturma/çözme, skor tablosu, paylaşma, test kapağı, karanlık/açık tema, Kumru v2 AI.
 2. **v2:** NaberApp: arkadaş kodu ile ekleme, birebir sohbet, gruplar (Başkan/Yardımcı/Üye), Genel sohbet, kendine mesaj ve notlar, GIF ve kaydedilen GIF'ler, tepkiler, yanıtlama, düzenleme, herkesten silme, anket, dosya, tek gösterimlik fotoğraf, kaybolan mesajlar, sabitleme, sessize alma, @bahsetme, okundu bilgisi ve son görülme (gizlenebilir), engelleme, şikayet, çevrimdışı mesaj kuyruğu, telefonda mesaj/medya önbelleği.
-3. **v3:** Çıkartma yapıcı, PWA, Android APK (Capacitor, `android/`), Web Push bildirimleri.
+3. **v2.5 (WhatsApp eksikleri + ses):** sesli mesaj (basılı tut/bırak/sola kaydır iptal, yukarı kaydır tek dinlemelik), yazıya çevirme, uzun basma ve sağ tık menüsü (Yanıtla, tepki, Kopyala, Düzenle, Sil, Şikayet et, Yazıya çevir, Seç), çoklu seçim (toplu kopyala/sil), sohbet sabitleme/arşivleme/sessize alma menüsü, gizli oy ve "sonuçlar oy verince" anketleri. Sunucuda hazır olanlar (arayüzü sırada): ilet, yıldızlı mesajlar, okuyanlar, zamanlanmış mesaj, @kumru, okunmamışları özetle, durum, profil fotoğrafı, grup davet linki, medya galerisi.
+4. **v3:** Çıkartma yapıcı, PWA, Android APK (Capacitor, `android/`), Web Push bildirimleri.

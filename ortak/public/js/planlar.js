@@ -18,6 +18,9 @@ export const PLANLAR = {
     paket: 3,
     paketMedya: false,
     kendime: false,
+    sesSure: 60,      // sesli mesaj en fazla (saniye)
+    ceviri: 5,        // günlük "Yazıya çevir"
+    kumruSes: 10,     // günlük Kumru sesli sohbet sorusu
     rozet: null,
   },
   premium: {
@@ -34,6 +37,9 @@ export const PLANLAR = {
     paket: SINIRSIZ,
     paketMedya: true,
     kendime: true,
+    sesSure: 120,
+    ceviri: 30,
+    kumruSes: 50,
     rozet: 'premium',
   },
   kral: {
@@ -50,6 +56,9 @@ export const PLANLAR = {
     paket: SINIRSIZ,
     paketMedya: true,
     kendime: true,
+    sesSure: 120,
+    ceviri: 100,
+    kumruSes: 150,
     rozet: 'kral',
   },
 };

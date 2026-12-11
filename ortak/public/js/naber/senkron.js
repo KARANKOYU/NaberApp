@@ -310,13 +310,14 @@ export async function gonder(chatId, govde, ek = {}) {
     yanit_id: govde.yanit_id || null,
     yanit: ek.yanit || null,
     anket: govde.anket ? { ...govde.anket, oylar: [], bitis: simdi + 30 * 864e5 } : undefined,
+    sure: govde.sure || undefined,
     tepkiler: [],
     olusturma: simdi,
     guncelleme: simdi,
     durum: 'bekliyor',
   };
   await depo.mesajlariYaz([gecici]);
-  await depo.kuyrugaEkle({ istemci_id: id, chat_id: chatId, govde, blob: ek.blob || null, dosyaTip: ek.dosyaTip || null, ad: ek.ad || null, zaman: simdi, deneme: 0 });
+  await depo.kuyrugaEkle({ istemci_id: id, chat_id: chatId, govde, blob: ek.blob || null, dosyaTip: ek.dosyaTip || null, ad: ek.ad || null, ses: !!ek.ses, zaman: simdi, deneme: 0 });
   yay('mesajlar', { chatId, mesajlar: [gecici] });
   kuyruguGonder();
   return gecici;
@@ -344,6 +345,7 @@ async function isGonder(is) {
     if (is.blob && !is.dosyaId) {
       const q = new URLSearchParams({ tip: is.dosyaTip || 'mesaj' });
       if (is.ad) q.set('ad', is.ad);
+      if (is.ses) q.set('ses', '1'); // tek dinlemelik ses
       const up = await api(`/api/dosya?${q}`, { method: 'POST', ham: is.blob, basliklar: { 'content-type': is.blob.type || 'application/octet-stream' } });
       is.dosyaId = up.id;
       await depo.kuyrugaEkle(is);

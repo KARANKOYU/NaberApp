@@ -71,7 +71,6 @@ npx wrangler pages secret put ADMIN_PASSWORD
 npx wrangler pages secret put SESSION_SECRET      # openssl rand -hex 32
 npx wrangler pages secret put GROQ_API_KEY        # Kumru v2 AI (isteğe bağlı)
 npx wrangler pages secret put GEMINI_API_KEY      # Kumru yedeği (isteğe bağlı)
-npx wrangler pages secret put ELEVENLABS_API_KEY  # "Dinle" butonu (isteğe bağlı)
 npx wrangler pages secret put GIPHY_API_KEY       # GIF (v2, isteğe bağlı)
 ```
 Secret ekledikten sonra yeniden yayınla: `npm run deploy`. İlk admin hesabı ilk istekte otomatik oluşur. Admin şifresi her zaman `ADMIN_PASSWORD` secret'ından kontrol edilir.

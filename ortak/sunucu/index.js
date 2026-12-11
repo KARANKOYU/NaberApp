@@ -20,7 +20,7 @@ import { rotalar as adminRotalari } from './rotalar/admin.js';
 import { rotalar as aiRotalari } from './rotalar/ai.js';
 import { rotalar as sohbetRotalari } from './rotalar/sohbet.js';
 
-export { gunlukTemizlik } from './temizlik.js';
+export { gunlukTemizlik, sikGorev } from './temizlik.js';
 export { ogSayfasi } from './og.js';
 export { adminHazirla };
 

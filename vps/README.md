@@ -40,9 +40,8 @@ nano .env
 | `DATABASE_URL` | `postgres://tanima:GUCLU_BIR_SIFRE@127.0.0.1:5432/tanima` |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | İlk admin hesabı otomatik oluşur. Admin şifresi her zaman buradan kontrol edilir. |
 | `SESSION_SECRET` | Uzun rastgele metin: `openssl rand -hex 32` |
-| `GROQ_API_KEY` | Kumru v2 AI (birincil). Boşsa Kumru gizlenir. |
-| `GEMINI_API_KEY` | Kumru v2 AI yedeği (birincil hata verirse). |
-| `ELEVENLABS_API_KEY` | Kumru yorumunu sesli okuyan "Dinle" butonu. Boşsa buton gizlenir. |
+| `GROQ_API_KEY` | Kumru v2 AI (birincil) ve sesli mesajı yazıya çevirme (Whisper). Boşsa Kumru gizlenir. |
+| `GEMINI_API_KEY` | Kumru v2 AI ve yazıya çevirme yedeği (birincil hata verirse ya da Whisper günlük kotası dolarsa). |
 | `GIPHY_API_KEY` | NaberApp GIF arama ve kaydetme. Boşsa GIF butonu gizlenir. |
 | `TRUST_PROXY` | Caddy/nginx arkasındaysan `1`. |
 

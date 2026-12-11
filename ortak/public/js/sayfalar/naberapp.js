@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { durum } from '../durum.js';
 import {
-  e, ikon, avatar, rozet, toast, kopyala, paylas, kisaZaman, premiumKart, yukleniyorHtml, onay,
+  e, ikon, avatar, rozet, toast, kopyala, paylas, kisaZaman, premiumKart, yukleniyorHtml, onay, modal, uzunBas,
 } from '../ui.js';
 import { sb, baslat, dinle, modAyarla, listeYenile } from '../naber/senkron.js';
 import { kaliciDepolamaIste } from '../naber/depo.js';
@@ -12,6 +12,7 @@ export default async function (el, { sorgu }) {
   let sekme = ['sohbetler', 'arkadaslar', 'istekler'].includes(sorgu.get('sekme')) ? sorgu.get('sekme') : 'sohbetler';
   let arama = '';
   let arkadasVeri = null;
+  let arsivAcik = false;
   const ben = durum.ben;
 
   el.innerHTML = `
@@ -44,20 +45,24 @@ export default async function (el, { sorgu }) {
   function cizSohbetler() {
     const q = arama.toLocaleLowerCase('tr');
     const now = Date.now();
-    const liste = [...sb.sohbetler.values()]
+    const sirala = (a, b) => (b.sabit || 0) - (a.sabit || 0)
+      || (b.son_mesaj?.olusturma || b.olusturma || 0) - (a.son_mesaj?.olusturma || a.olusturma || 0);
+    const tum = [...sb.sohbetler.values()]
       .filter((s) => s.tip !== 'kendime' && s.tip !== 'genel')
-      .filter((s) => !q || (s.ad || '').toLocaleLowerCase('tr').includes(q))
-      .sort((a, b) => (b.son_mesaj?.olusturma || b.olusturma || 0) - (a.son_mesaj?.olusturma || a.olusturma || 0));
+      .filter((s) => !q || (s.ad || '').toLocaleLowerCase('tr').includes(q));
+    const arsivli = tum.filter((s) => s.arsiv).sort(sirala);
+    const liste = (arsivAcik ? arsivli : tum.filter((s) => !s.arsiv)).sort(sirala);
     const genel = sb.sohbetler.get('genel');
     const kendime = [...sb.sohbetler.values()].find((s) => s.tip === 'kendime');
     const satir = (s) => {
       const sessiz = (s.sessiz_bitis || 0) > now;
       const okunmamis = s.okunmamis || 0;
-      return `<a class="sohbet-satir ${okunmamis ? 'okunmamis' : ''}" href="/naberapp/s/${encodeURIComponent(s.id)}">
+      return `<a class="sohbet-satir ${okunmamis ? 'okunmamis' : ''}" href="/naberapp/s/${encodeURIComponent(s.id)}" data-sohbet="${e(s.id)}">
         ${sohbetAvatar(s)}
         <span class="metinler">
           <span class="ust"><b class="tasma">${e(s.ad || 'Sohbet')}</b>${s.tip === 'birebir' && s.karsi ? rozet(s.karsi.plan) : ''}
             ${sessiz ? `<span class="soluk" title="Sessizde">${ikon('ses', 14)}</span>` : ''}
+            ${s.sabit && !arsivAcik ? '<span class="soluk" title="Sabitlendi">📌</span>' : ''}
             <span class="zaman">${s.son_mesaj ? kisaZaman(s.son_mesaj.olusturma) : ''}</span></span>
           <span class="alt"><span class="tasma">${e(onizlemeMetni(s, ben))}</span>
             ${s.bahsedildi ? '<span class="bahis-rozet">@</span>' : ''}
@@ -72,13 +77,25 @@ export default async function (el, { sorgu }) {
             <span class="zaman">${kendime?.son_mesaj ? kisaZaman(kendime.son_mesaj.olusturma) : ''}</span></span>
           <span class="alt"><span class="tasma">Kendime mesajlar · Notlarım</span></span>
         </span></button>` : '';
+    if (arsivAcik) {
+      icerik.innerHTML = `
+        <div class="sohbet-listesi">
+          <button class="sohbet-satir arsiv-satir" data-arsiv-kapat>${ikon('geri', 20)}<b>Arşivlenmiş sohbetler</b></button>
+          ${liste.map(satir).join('')}
+        </div>
+        ${!liste.length ? '<div class="bos-durum kucuk-yazi">Arşivde sohbet yok.</div>' : ''}`;
+      return;
+    }
+    const arsivOkunmamis = arsivli.reduce((n, s) => n + (s.okunmamis ? 1 : 0), 0);
     icerik.innerHTML = `
       <div class="sohbet-listesi">
+        ${arsivli.length ? `<button class="sohbet-satir arsiv-satir" data-arsiv-ac>${ikon('indir', 20)}<b class="esnek">Arşiv</b><span class="soluk">${arsivli.length}${arsivOkunmamis ? ` · ${arsivOkunmamis} okunmamış` : ''}</span></button>` : ''}
         ${kendimeSatir}
-        ${genel && (!q || 'genel sohbet'.includes(q)) ? satir({ ...genel, ad: 'Genel sohbet' }) : ''}
+        ${genel && !genel.arsiv && (!q || 'genel sohbet'.includes(q)) ? satir({ ...genel, ad: 'Genel sohbet' }) : ''}
         ${liste.map(satir).join('')}
       </div>
-      ${!liste.length ? `<div class="bos-durum kucuk-yazi">Henüz özel sohbetin yok. Arkadaşlar sekmesinden kodla arkadaş ekle, sonra ona yaz.</div>` : ''}`;
+      ${!liste.length && !arsivli.length ? `<div class="bos-durum kucuk-yazi">Henüz özel sohbetin yok. Arkadaşlar sekmesinden kodla arkadaş ekle, sonra ona yaz.</div>` : ''}
+      <p class="soluk kucuk-yazi orta">Sohbete uzun bas${matchMedia('(pointer: coarse)').matches ? '' : ' ya da sağ tıkla'}: sabitle, arşivle, sessize al.</p>`;
   }
 
   async function cizArkadaslar(tazele = false) {
@@ -171,9 +188,59 @@ export default async function (el, { sorgu }) {
     paylas({ baslik: 'NaberApp', metin: `NaberApp'te beni ekle! Arkadaş kodum: ${kod}`, url: location.origin });
   }
 
+  // Sohbete uzun bas / sağ tık: sabitle, arşivle, sessize al, okundu işaretle
+  async function sohbetMenu(id) {
+    const s = sb.sohbetler.get(id);
+    if (!s) return;
+    const sessiz = (s.sessiz_bitis || 0) > Date.now();
+    const ad = s.tip === 'genel' ? 'Genel sohbet' : s.ad || 'Sohbet';
+    const m = modal(`
+      <h2 class="tasma">${e(ad)}</h2>
+      <div class="menu-liste">
+        ${s.arsiv ? '' : `<button class="menu-oge" data-x="sabit"><span class="menu-ikon">📌</span>${s.sabit ? 'Sabitlemeyi kaldır' : 'Başa sabitle'}</button>`}
+        <button class="menu-oge" data-x="arsiv"><span class="menu-ikon">${ikon('indir', 18)}</span>${s.arsiv ? 'Arşivden çıkar' : 'Arşivle'}</button>
+        <button class="menu-oge" data-x="sessiz"><span class="menu-ikon">${ikon('ses', 18)}</span>${sessiz ? 'Sesi aç' : 'Sessize al'}</button>
+        ${s.okunmamis && s.son_mesaj?.id ? `<button class="menu-oge" data-x="okundu"><span class="menu-ikon">${ikon('tik', 18)}</span>Okundu işaretle</button>` : ''}
+        <a class="menu-oge" href="/naberapp/s/${encodeURIComponent(id)}/bilgi" data-kapat><span class="menu-ikon">${ikon('kullanici', 18)}</span>Sohbet bilgisi</a>
+      </div>`);
+    m.el.addEventListener('click', async (ev) => {
+      const x = ev.target.closest('[data-x]')?.dataset.x;
+      if (!x) return;
+      m.kapat();
+      const yol = `/api/sohbetler/${encodeURIComponent(id)}`;
+      try {
+        if (x === 'sabit') await api(`${yol}/kisisel`, { method: 'PUT', body: { sabit: !s.sabit } });
+        if (x === 'arsiv') { await api(`${yol}/kisisel`, { method: 'PUT', body: { arsiv: !s.arsiv } }); toast(s.arsiv ? 'Arşivden çıkarıldı' : 'Arşivlendi'); }
+        if (x === 'okundu') await api(`${yol}/okundu`, { method: 'POST', body: { id: s.son_mesaj.id } });
+        if (x === 'sessiz') {
+          let sure = 'kapat';
+          if (!sessiz) {
+            sure = await new Promise((coz) => {
+              const mm = modal(`<h2>Sessize al</h2><div class="menu-liste">
+                <button class="menu-oge" data-s="8s">8 saat</button><button class="menu-oge" data-s="1h">1 hafta</button><button class="menu-oge" data-s="hep">Her zaman</button></div>`);
+              let v = null;
+              mm.el.addEventListener('click', (e2) => { const b = e2.target.closest('[data-s]'); if (b) { v = b.dataset.s; mm.kapat(); } });
+              mm.el.addEventListener('close', () => coz(v));
+            });
+            if (!sure) return;
+          }
+          await api(`${yol}/sessiz`, { method: 'PUT', body: { sure } });
+        }
+        await listeYenile().catch(() => {});
+        cizSohbetler();
+      } catch (err) { toast(err.message); }
+    });
+  }
+  uzunBas(icerik, '[data-sohbet]', (n) => sohbetMenu(n.dataset.sohbet));
+
   el.addEventListener('click', async (ev) => {
     const t = ev.target.closest('button, a');
     if (!t) return;
+    if (t.hasAttribute('data-arsiv-ac') || t.hasAttribute('data-arsiv-kapat')) {
+      arsivAcik = t.hasAttribute('data-arsiv-ac');
+      cizSohbetler();
+      return;
+    }
     if (t.dataset.sekme) {
       sekme = t.dataset.sekme;
       history.replaceState({}, '', sekme === 'sohbetler' ? '/naberapp' : `/naberapp?sekme=${sekme}`);

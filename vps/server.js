@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { db, pool, gocUygula } from './db.js';
-import { handle, gunlukTemizlik, ogSayfasi, adminHazirla } from '../ortak/sunucu/index.js';
+import { handle, gunlukTemizlik, sikGorev, ogSayfasi, adminHazirla } from '../ortak/sunucu/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(__dirname, '../ortak/public');
@@ -153,6 +153,8 @@ async function basla() {
   }
   // Her gün 03:00'te (sunucu saati) temizlik; başlangıçta da bir kez
   cron.schedule('0 3 * * *', temizlikCalistir);
+  // Dakikada bir: zamanı gelen zamanlanmış mesajlar
+  cron.schedule('* * * * *', () => sikGorev(env).catch((e) => console.error('Sık görev hatası', e?.message)));
   setTimeout(temizlikCalistir, 10_000);
   app.listen(PORT, HOST, () => console.log(`Sunucu hazır: http://${HOST}:${PORT}`));
 }

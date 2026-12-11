@@ -5,7 +5,7 @@ main = "index.js"
 compatibility_date = "2025-09-01"
 
 [triggers]
-crons = ["0 3 * * *"]   # Her gün 03:00 UTC (Türkiye saatiyle 06:00)
+crons = ["0 3 * * *", "*/5 * * * *"]   # Her gün 03:00 UTC temizlik (Türkiye 06:00) + 5 dakikada bir zamanlanmış mesajlar
 
 [[d1_databases]]
 binding = "DB"

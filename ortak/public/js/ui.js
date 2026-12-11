@@ -46,6 +46,11 @@ const P = {
   liste: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   surpriz: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   gulen: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+  mikrofon: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  oynat: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>',
+  duraklat: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>',
+  yazi: '<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>',
+  sec: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
 };
 
 export function ikon(ad, boyut = 22, kalinlik = 2) {
@@ -103,6 +108,79 @@ export function premiumKart(ozellik = 'Bu özellik') {
       <p class="soluk" style="margin:0">${e(ozellik)} Premium ve Kral planlarında var. Ödeme yok: planları yönetici atar. İstiyorsan yöneticiye yaz.</p>
       <button class="btn tam" data-kapat>Tamam</button>
     </div>`);
+}
+
+// Günlük plan hakkı bitti (sunucu 429 + { hak: true, tur })
+const HAK_AD = { ceviri: 'Yazıya çevir', kumruSes: 'Kumru sesli sohbet' };
+const HAK_FAZLA = {
+  ceviri: { normal: "<b>Premium'da daha fazla:</b> günde 30 çeviri (Kral'da 100).", premium: "<b>Kral'da daha fazla:</b> günde 100 çeviri." },
+  kumruSes: { normal: "<b>Premium'da daha fazla:</b> günde 50 sesli soru (Kral'da 150).", premium: "<b>Kral'da daha fazla:</b> günde 150 sesli soru." },
+};
+export function hakKart(veri = {}) {
+  const fazla = HAK_FAZLA[veri.tur]?.[veri.plan] || '';
+  modal(`
+    <div class="yigin premium-kart">
+      <div class="tac">${ikon('saat', 32)}</div>
+      <h2>Bugünkü hakkın doldu</h2>
+      <p class="soluk" style="margin:0">${e(HAK_AD[veri.tur] || 'Bu özellik')} için bugünkü ${Number(veri.sinir) || 0} hakkını kullandın. Haklar gece 00:00'da yenilenir.
+      ${fazla ? `<br>${fazla} Ödeme yok: planı yönetici atar.` : ''}</p>
+      <button class="btn tam" data-kapat>Tamam</button>
+    </div>`);
+}
+
+// Uzun basma menüyü açtıktan sonra parmak kalkınca gelen tıklama (açılan menünün arka planına düşüp
+// onu kapatmasın diye) yutulur
+let tiklamaYutBitis = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (ev) => {
+    if (Date.now() < tiklamaYutBitis) { tiklamaYutBitis = 0; ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
+}
+
+export function uzunBas(kok, secici, fn, { haric = 'input, textarea, select, [contenteditable], [data-uzun-haric]', sure = 400 } = {}) {
+  let zaman = null;
+  let bas = null;
+  let son = 0; // son dokunmatik uzun basmanın zamanı
+  const iptal = () => { clearTimeout(zaman); zaman = null; bas = null; };
+  const hedefBul = (ev) => {
+    if (ev.target.closest?.(haric)) return null;
+    const h = ev.target.closest?.(secici);
+    return h && kok.contains(h) ? h : null;
+  };
+  kok.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' || ev.button > 0) return; // farede sağ tık
+    const h = hedefBul(ev);
+    if (!h) return;
+    iptal();
+    bas = [ev.clientX, ev.clientY];
+    zaman = setTimeout(() => {
+      zaman = null;
+      bas = null;
+      son = Date.now();
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* izin yok */ }
+      const birak = (e2) => {
+        window.removeEventListener('pointerup', birak, true);
+        window.removeEventListener('pointercancel', birak, true);
+        if (e2.type === 'pointerup') tiklamaYutBitis = Date.now() + 500;
+      };
+      window.addEventListener('pointerup', birak, true);
+      window.addEventListener('pointercancel', birak, true);
+      fn(h, ev);
+    }, sure);
+  });
+  kok.addEventListener('pointermove', (ev) => {
+    if (bas && Math.hypot(ev.clientX - bas[0], ev.clientY - bas[1]) > 10) iptal();
+  });
+  kok.addEventListener('pointerup', iptal);
+  kok.addEventListener('pointercancel', iptal);
+  kok.addEventListener('contextmenu', (ev) => {
+    const h = hedefBul(ev);
+    if (!h) return;
+    ev.preventDefault();
+    if (Date.now() - son < 800) return; // Android uzun basmada contextmenu da gönderir: bir kez aç
+    iptal();
+    fn(h, ev);
+  });
 }
 
 // ----- Görsel yardımcılar -----

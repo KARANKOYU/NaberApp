@@ -3,22 +3,22 @@ import { girisGerekli } from '../oturum.js';
 import { sinirla } from '../sinir.js';
 import { kumruSistem, kimlikTemizle } from '../kumru.js';
 import { denemeYetkisi } from './testler.js';
-import { SINIRLAR } from '../../public/js/planlar.js';
+import { SINIRLAR, planBilgi } from '../../public/js/planlar.js';
+import { yaziyaCevir, sesOku, hakKontrol, hakHarca } from '../ses.js';
 
 const DAKIKA = 60 * 1000;
 
 export function ozellikler(env) {
   const a = env.ayar;
   return {
-    kumru: !!(a.GROQ_API_KEY || a.GEMINI_API_KEY),
-    ses: !!a.ELEVENLABS_API_KEY,
+    kumru: !!(a.GROQ_API_KEY || a.GEMINI_API_KEY), // sohbet + sesli mesajı yazıya çevirme
     gif: !!a.GIPHY_API_KEY,
     apk_url: a.APK_URL || '/indir/naberapp.apk',
   };
 }
 
 // Kullanıcı başına dakikada 10 Kumru isteği
-async function kumruSiniri(c) {
+export async function kumruSiniri(c) {
   const anahtar = c.user ? `ai:${c.user.id}` : `aiip:${c.ip}`;
   await sinirla(c, anahtar, 10, DAKIKA, 'Kumru biraz yoruldu. Bir dakika sonra tekrar dene.');
 }
@@ -138,45 +138,38 @@ Bu puana göre ${a.gorunen_isim}'e hitaben 1-2 cümlelik, kısa, esprili ve iron
     return { yorum };
   }],
 
-  ['POST', '/api/ai/seslendir', async (c) => {
-    const b = await c.body();
-    const anahtar = c.env.ayar.ELEVENLABS_API_KEY;
-    if (!anahtar) throw hata(404, 'Sesli okuma kapalı');
-    const { a } = await denemeYetkisi(c, b.test_id, b.deneme_id, b.anahtar);
-    if (!a.ai_yorum) throw hata(400, 'Önce Kumru yorum yazsın');
-    await kumruSiniri(c);
-    const ses = c.env.ayar.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
-    try {
-      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(ses)}?output_format=mp3_44100_64`, {
-        method: 'POST',
-        headers: { 'xi-api-key': anahtar, 'content-type': 'application/json', accept: 'audio/mpeg' },
-        body: JSON.stringify({ text: a.ai_yorum, model_id: c.env.ayar.ELEVENLABS_MODEL || 'eleven_flash_v2_5' }),
-        signal: AbortSignal.timeout(25000),
-      });
-      if (!res.ok) {
-        console.error('Ses servisi hatası', res.status, (await res.text().catch(() => '')).slice(0, 300));
-        throw new Error('ses');
-      }
-      return new Response(res.body, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=86400' } });
-    } catch {
-      throw hata(503, 'Kumru şu an sesini kaybetti. Sonra tekrar dene.');
-    }
-  }],
-
   ['POST', '/api/ai/sohbet', async (c) => {
     const u = girisGerekli(c);
     await kumruSiniri(c);
     const b = await c.body();
     const gecmis = (Array.isArray(b.mesajlar) ? b.mesajlar : []).slice(-12);
     if (!gecmis.length) throw hata(400, 'Bir şey yaz');
-    const mesajlar = [{ role: 'system', content: kumruSistem(u) }];
+    const sesli = b.mod === 'sesli';
+    const sistem = kumruSistem(u) + (sesli
+      ? '\n\nŞU AN SESLİ SOHBET MODUNDASIN: Cevabın sesli okunacak. En fazla 2-3 kısa cümle kur. Liste, madde işareti, emoji, link ve kod kullanma.'
+      : '');
+    const mesajlar = [{ role: 'system', content: sistem }];
     for (const m of gecmis) {
       const icerik = kes(m?.metin, 1000);
       if (!icerik) continue;
       mesajlar.push({ role: m.rol === 'kumru' ? 'assistant' : 'user', content: icerik });
     }
     if (mesajlar[mesajlar.length - 1].role !== 'user') throw hata(400, 'Bir şey yaz');
-    const cevap = kimlikTemizle(await llm(c.env, mesajlar, { maxToken: 700, sicaklik: 0.8 }));
-    return { cevap: kes(cevap, 3000) };
+    const cevap = kimlikTemizle(await llm(c.env, mesajlar, { maxToken: sesli ? 220 : 700, sicaklik: 0.8 }));
+    return { cevap: kes(cevap, sesli ? 600 : 3000) };
+  }],
+
+  // Kumru sesli sohbet: basılı tutup konuşulan soruyu yazıya çevir (cevabı /api/ai/sohbet mod=sesli verir)
+  ['POST', '/api/ai/sesli', async (c) => {
+    const u = girisGerekli(c);
+    if (!ozellikler(c.env).kumru) throw hata(404, 'Kumru kapalı');
+    const { kalan } = await hakKontrol(c, 'kumruSes');
+    await kumruSiniri(c);
+    const { veri, mime } = await sesOku(c);
+    const sure = Math.min(planBilgi(u.plan).sesSure, Math.max(1, Number(c.url.searchParams.get('sure')) || 1));
+    const yazi = kes(await yaziyaCevir(c, { veri, mime, sure }), 1000);
+    if (!yazi) throw hata(422, 'Seni duyamadım. Biraz daha yakından, tekrar konuş.');
+    await hakHarca(c, 'kumruSes');
+    return { metin: yazi, kalan: kalan - 1 };
   }],
 ];

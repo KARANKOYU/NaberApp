@@ -3,6 +3,7 @@ import { adminGerekli, kullaniciAdiDogrula, sifreDogrula, benzersizKod } from '.
 import { PLANLAR, SINIRLAR } from '../../public/js/planlar.js';
 import { testSil, testDosyalari, dosyaSuresiAyarla, sonucOlustur, testGetir, testOzeti, yerTutucular } from './testler.js';
 import { genelEkle, mesajSil, mesajSayisi, kullaniciSohbetTemizle } from './sohbet.js';
+import { sesKullanim, WHISPER_GUNLUK } from '../ses.js';
 
 const PLAN_ADLARI = Object.keys(PLANLAR);
 const RENK = /^#[0-9a-fA-F]{6}$/;
@@ -368,7 +369,17 @@ export const rotalar = [
     sayilar.dosya = Number(dosya.n);
     sayilar.dosya_bayt = Number(dosya.b);
     const kullanim = await c.env.istatistik(c);
-    return { sayilar, kullanim, platform: c.env.platform };
+    // Sesi yazıya çevirme (Groq Whisper ücretsiz günlük kotası, Türkiye günü)
+    const w = await sesKullanim(c);
+    const ai = [];
+    if (c.env.ayar.GROQ_API_KEY) {
+      ai.push(
+        { ad: 'Ses → yazı istekleri (Whisper)', kullanilan: w.istek, sinir: WHISPER_GUNLUK.istek, birim: 'adet' },
+        { ad: 'Ses → yazı saniyesi (Whisper)', kullanilan: w.saniye, sinir: WHISPER_GUNLUK.saniye, birim: 'adet', not: 'Her istek en az 10 saniye sayılır. Kota dolunca yedek servise geçilir.' },
+      );
+    }
+    if (c.env.ayar.GEMINI_API_KEY) ai.push({ ad: 'Yedek servisle çevrilen ses', kullanilan: w.yedek, birim: 'adet' });
+    return { sayilar, kullanim, ai, platform: c.env.platform };
   }],
 ];
 

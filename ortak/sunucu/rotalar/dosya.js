@@ -26,10 +26,13 @@ const TIPLER = {
   kapak: { izin: GORSEL, plan: 'kapak', omur: 1 * GUN },   // test kaydedilince test süresine bağlanır
   soru: { izin: GORSEL, plan: 'gorsel', omur: 1 * GUN },
   mesaj: { izin: null, plan: null, omur: 30 * GUN },         // v2 (dosya: Premium; görsel/klavye GIF'i: herkes)
-  tek: { izin: [...GORSEL, 'video/mp4', 'video/webm'], plan: null, omur: 7 * GUN }, // v2 tek gösterimlik
+  tek: { izin: [...GORSEL, 'video/mp4', 'video/webm', 'audio/ogg', 'audio/mpeg'], plan: null, omur: 7 * GUN }, // tek gösterimlik (foto/video/ses)
   cikartma: { izin: [...GORSEL, 'image/webp'], plan: null, omur: null },             // v3
   grup: { izin: GORSEL, plan: 'grup', omur: null },                                   // v2 grup fotoğrafı
   profil: { izin: GORSEL, plan: null, omur: null },                                   // Kral profil kapağı
+  avatar: { izin: GORSEL, plan: null, omur: 1 * GUN },                                 // profil fotoğrafı (kaydedilince kalıcı)
+  ses: { izin: ['video/webm', 'video/mp4', 'audio/ogg', 'audio/mpeg'], plan: null, omur: 30 * GUN }, // sesli mesaj (herkes)
+  durum: { izin: GORSEL, plan: null, omur: 2 * GUN },                                  // 24 saatlik durum
 };
 
 export async function dosyaKaydet(c, { tip, veri, mime, ad, omur }) {
@@ -64,8 +67,11 @@ export const rotalar = [
       throw hata(403, 'Dosya gönderme Premium özelliği', { premium: true });
     }
     const ad = (c.url.searchParams.get('ad') || '').slice(0, 100) || null;
-    const id = await dosyaKaydet(c, { tip, veri, mime, ad, omur: kural.omur });
-    return { id, mime, boyut: veri.length };
+    // Sesli mesaj kapsayıcıları (webm/mp4) ses olarak sunulsun (tek dinlemelik ses: ?ses=1)
+    const sesMi = tip === 'ses' || (tip === 'tek' && c.url.searchParams.get('ses') === '1');
+    const kayitMime = sesMi ? mime.replace(/^video\//, 'audio/') : mime;
+    const id = await dosyaKaydet(c, { tip, veri, mime: kayitMime, ad, omur: kural.omur });
+    return { id, mime: kayitMime, boyut: veri.length };
   }],
 
   ['GET', '/api/dosya/:id', async (c) => {
@@ -83,7 +89,7 @@ export const rotalar = [
       'content-length': String(veri.length),
     };
     // Kalıcı/herkese açık görseller CDN önbelleğine alınabilir (mesaj dosyaları alınmaz)
-    if (['kapak', 'soru', 'cikartma', 'grup', 'profil'].includes(f.tip)) h['x-onbellek'] = '1';
+    if (['kapak', 'soru', 'cikartma', 'grup', 'profil', 'avatar'].includes(f.tip)) h['x-onbellek'] = '1';
     if (!gorselMi) {
       const ad = (f.ad || 'dosya').replace(/[^\w.\-]+/g, '_');
       h['content-disposition'] = `attachment; filename="${ad}"`;

@@ -1,7 +1,12 @@
 // Günlük temizlik: vps'te node-cron, ucretsiz'de Cloudflare Cron Trigger çağırır.
 import { simdi, GUN } from './yardimci.js';
 import { testDosyalari, dosyalariSil, yerTutucular } from './rotalar/testler.js';
-import { sohbetTemizligi } from './rotalar/sohbet.js';
+import { sohbetTemizligi, planliTeslim } from './rotalar/sohbet.js';
+
+// Sık çalışan görev (vps: dakikada bir, Cloudflare: 5 dakikada bir): zamanı gelen zamanlanmış mesajlar
+export async function sikGorev(env) {
+  return { planli: await planliTeslim(env, Date.now(), { zorla: true }) };
+}
 
 export async function gunlukTemizlik(env) {
   const db = env.db;

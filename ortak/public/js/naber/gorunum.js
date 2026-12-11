@@ -17,7 +17,14 @@ const TIP_ONIZLEME = {
   gorsel: '📷 Fotoğraf',
   tek: '📷 Tek gösterimlik',
   cikartma: 'Çıkartma',
+  ses: '🎤 Sesli mesaj',
+  konum: '📍 Konum',
 };
+
+export function sureYaz(sn) {
+  const t = Math.max(0, Math.round(Number(sn) || 0));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
 
 export function mesajOzeti(m) {
   if (!m) return '';
@@ -26,6 +33,9 @@ export function mesajOzeti(m) {
   if (m.tip === 'anket') return m.anket ? `📊 ${m.anket.soru}` : '📊 Anket sona erdi';
   if (m.tip === 'dosya') return `📎 ${m.metin || m.dosya?.ad || m.dosya_ad || 'Dosya'}`;
   if (m.tip === 'gorsel' && m.metin) return `📷 ${m.metin}`;
+  if (m.tip === 'ses' && m.sure) return `🎤 Sesli mesaj (${sureYaz(m.sure)})`;
+  if (m.tip === 'tek' && m.dosya?.mime?.startsWith('audio/')) return '🎤 Tek dinlemelik';
+  if (m.tip === 'kumru') return `Kumru: ${m.metin || ''}`;
   return TIP_ONIZLEME[m.tip] || '';
 }
 

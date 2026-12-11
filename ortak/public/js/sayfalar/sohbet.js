@@ -3,19 +3,21 @@ import { api } from '../api.js';
 import { durum } from '../durum.js';
 import {
   e, ikon, avatar, toast, modal, onay, premiumKart, saat, boyutYaz, resimSikistir, dosyaSec, kopyala,
-  uygulamaIcindeMi, isimEtiketi,
+  uygulamaIcindeMi, isimEtiketi, uzunBas, hakKart,
 } from '../ui.js';
 import { TEPKILER, SINIRLAR } from '../planlar.js';
 import {
   sb, baslat, dinle, modAyarla, sohbetSenkron, eskiMesajlar, gonder, okunduBildir, tekrarDene, vazgec, hemenYokla,
 } from '../naber/senkron.js';
 import * as depo from '../naber/depo.js';
-import { sohbetAvatar, durumYazisi, gunBasligi, metinHtml, mesajOzeti } from '../naber/gorunum.js';
+import { sohbetAvatar, durumYazisi, gunBasligi, metinHtml, mesajOzeti, sureYaz } from '../naber/gorunum.js';
 import { sikayetModal } from './test.js';
+import { kayitVar, mikrofonAc, kaydediciOlustur, titret } from '../kayit.js';
 
 const GRUP_ARASI = 5 * 60 * 1000;
 const DUZENLEME_MS = 15 * 60 * 1000;
 const dokunmatik = matchMedia('(pointer: coarse)').matches;
+
 
 export default async function (el, { param }) {
   const chatId = param[0];
@@ -33,6 +35,11 @@ export default async function (el, { param }) {
   let basaUlasildi = false;
   let eskiYukleniyor = false;
   let karsiDurum = s.karsi?.durum || null;
+  let secimModu = false;
+  const secili = new Set();       // "Seç" modunda seçilen mesaj id'leri
+  const ceviriliyor = new Set();  // yazıya çevrilmekte olan sesli mesajlar
+  const oynatici = { audio: null, mesaj: null, sure: 0 }; // aynı anda tek ses çalar
+  let kayit = null;               // devam eden ses kaydı
 
   el.innerHTML = `
     <div class="sohbet-ekran">
@@ -40,6 +47,12 @@ export default async function (el, { param }) {
         <a class="geri" href="/naberapp" aria-label="Geri">${ikon('geri', 24)}</a>
         <a class="sohbet-kimlik" href="/naberapp/s/${encodeURIComponent(chatId)}/bilgi" data-kimlik></a>
         <span data-ust-sag></span>
+        <div class="secim-cubuk" data-secim-cubuk>
+          <button class="ikon-btn" data-secim-kapat aria-label="Seçimi kapat">${ikon('kapat', 22)}</button>
+          <b class="esnek" data-secim-sayi>0 seçildi</b>
+          <button class="ikon-btn" data-secim-kopyala aria-label="Seçilenleri kopyala">${ikon('kopyala', 22)}</button>
+          <button class="ikon-btn" data-secim-sil aria-label="Seçilenleri sil">${ikon('cop', 22)}</button>
+        </div>
       </header>
       <button class="sabit-cubuk gizli" data-sabit></button>
       <div class="mesaj-alani" data-alan>
@@ -118,25 +131,39 @@ export default async function (el, { param }) {
     return `<span class="tik" title="Gönderildi">${ikon('tik', 13, 2.5)}</span>`;
   }
 
+  // Eski önbellek kayıtları (sadece oylar listesi) ile yeni biçimi (benim/sayilar/kisi) birleştir
+  function anketVeri(a) {
+    if (a.sayilar !== undefined) return a;
+    return {
+      ...a,
+      benim: a.oylar.filter((o) => o.u === ben.id).map((o) => o.i),
+      sayilar: a.secenekler.map((_, i) => a.oylar.filter((o) => o.i === i).length),
+      kisi: new Set(a.oylar.map((o) => o.u)).size,
+    };
+  }
+
   function anketHtml(m) {
-    const a = m.anket;
-    if (!a) return `<div class="anket-bitti">${ikon('grafik', 18)} Anket sona erdi</div>`;
-    const toplamKisi = new Set(a.oylar.map((o) => o.u)).size;
-    const benim = new Set(a.oylar.filter((o) => o.u === ben.id).map((o) => o.i));
+    if (!m.anket) return `<div class="anket-bitti">${ikon('grafik', 18)} Anket sona erdi</div>`;
+    const a = anketVeri(m.anket);
+    const benim = new Set(a.benim);
     const bitti = a.bitis && a.bitis < Date.now();
-    const enCok = Math.max(1, ...a.secenekler.map((_, i) => a.oylar.filter((o) => o.i === i).length));
+    const gizli = a.sayilar === null;
+    const enCok = gizli ? 1 : Math.max(1, ...a.sayilar);
+    const etiketler = [a.coklu ? 'Birden fazla seçebilirsin' : 'Bir seçenek seç', a.anonim && 'gizli oy', a.sonuc_gizli && 'sonuçlar oy verince'].filter(Boolean).join(' · ');
     return `<div class="anket">
-      <b class="anket-soru">${e(a.soru)}</b>
-      <span class="soluk kucuk-yazi">${a.coklu ? 'Birden fazla seçebilirsin' : 'Bir seçenek seç'}</span>
+      <b class="anket-soru">${a.anonim ? `${ikon('kilit', 14)} ` : ''}${e(a.soru)}</b>
+      <span class="soluk kucuk-yazi">${etiketler}</span>
       ${a.secenekler.map((sec, i) => {
-    const n = a.oylar.filter((o) => o.i === i).length;
+    const n = gizli ? 0 : a.sayilar[i];
     return `<button class="anket-secenek ${benim.has(i) ? 'secili' : ''}" data-oy="${i}" ${bitti || typeof m.id !== 'number' ? 'disabled' : ''}>
           <span class="anket-isaret">${benim.has(i) ? ikon('tik', 14, 3) : ''}</span>
-          <span class="esnek"><span class="satir arali"><span>${e(sec)}</span><b>${n}</b></span>
-          <span class="anket-cubuk"><span style="width:${(n / enCok) * 100}%"></span></span></span>
+          <span class="esnek"><span class="satir arali"><span>${e(sec)}</span>${gizli ? '' : `<b>${n}</b>`}</span>
+          ${gizli ? '' : `<span class="anket-cubuk"><span style="width:${(n / enCok) * 100}%"></span></span>`}</span>
         </button>`;
   }).join('')}
-      <button class="anket-alt" data-oylar>${toplamKisi} kişi oy verdi${bitti ? ' · sona erdi' : ''} · Oyları gör</button>
+      ${gizli
+    ? '<span class="anket-alt">Sonuçları görmek için oy ver</span>'
+    : `<button class="anket-alt" data-oylar ${a.anonim ? 'disabled' : ''}>${a.kisi} kişi oy verdi${bitti ? ' · sona erdi' : ''}${a.anonim ? '' : ' · Oyları gör'}</button>`}
     </div>`;
   }
 
@@ -146,7 +173,7 @@ export default async function (el, { param }) {
     switch (m.tip) {
       case 'metin': return yazi;
       case 'gif':
-        return `<div class="gif-kutu"><img src="${e(m.url)}" alt="GIF" loading="lazy" data-gif><span class="gif-etiket">GIF</span></div>`;
+        return `<div class="gif-kutu"><img src="${e(m.url)}" alt="GIF" loading="lazy" draggable="false" data-gif><span class="gif-etiket">GIF</span></div>`;
       case 'gorsel':
         return `<div class="medya-kutu" data-medya="${e(m.dosya?.id || '')}" data-tur="gorsel"><div class="medya-yer">${ikon('resim', 28)}</div></div>${yazi}`;
       case 'dosya': {
@@ -159,15 +186,38 @@ export default async function (el, { param }) {
       }
       case 'tek': {
         const benim = m.gonderen_id === ben.id;
+        const sesMi = !!m.dosya?.mime?.startsWith('audio/');
+        const acildi = sesMi ? 'Dinlendi' : 'Açıldı';
         const durumYazi = benim
-          ? (m.tek?.acan_sayisi ? `Açıldı${s.tip !== 'birebir' ? ` (${m.tek.acan_sayisi})` : ''}` : 'Henüz açılmadı')
-          : (m.tek?.acildi ? 'Açıldı' : 'Açmak için dokun');
+          ? (m.tek?.acan_sayisi ? `${acildi}${s.tip !== 'birebir' ? ` (${m.tek.acan_sayisi})` : ''}` : (sesMi ? 'Henüz dinlenmedi' : 'Henüz açılmadı'))
+          : (m.tek?.acildi ? acildi : (sesMi ? 'Dinlemek için dokun' : 'Açmak için dokun'));
+        const baslik = sesMi ? `Tek dinlemelik${m.sure ? ` · ${sureYaz(m.sure)}` : ''}` : 'Tek gösterimlik';
         return `<button class="tek-kart" data-tek ${benim || m.tek?.acildi ? 'disabled' : ''}>
-          <span class="tek-ikon">1</span><span class="metinler"><b>Tek gösterimlik</b><span>${durumYazi}</span></span></button>`;
+          <span class="tek-ikon">1</span><span class="metinler"><b>${sesMi ? `${ikon('mikrofon', 14)} ` : ''}${baslik}</b><span>${durumYazi}</span></span></button>`;
       }
+      case 'ses': return sesHtml(m);
       case 'anket': return anketHtml(m);
       default: return yazi;
     }
+  }
+
+  // Sesli mesaj: oynat/durdur, sürüklenebilir ilerleme, süre; altında "Yazıya çevir" ya da kayıtlı metin.
+  // Oynatma durumu HTML'e yazılmaz (sesCiz günceller), böylece balon yeniden çizilmez.
+  function sesHtml(m) {
+    const id = m.dosya?.id || '';
+    let alt = '';
+    if (m.ceviri) {
+      alt = `<div class="ses-yazi">${e(m.ceviri)}</div>`;
+    } else if (durum.ozellikler?.kumru && typeof m.id === 'number') {
+      alt = ceviriliyor.has(m.id)
+        ? '<span class="ses-cevir"><span class="donen kucuk"></span> Yazıya çevriliyor…</span>'
+        : `<button class="ses-cevir" data-cevir data-uzun-haric>${ikon('yazi', 14)} Yazıya çevir</button>`;
+    }
+    return `<div class="ses-kutu">
+        <button class="ses-oynat" data-oynat="${e(id)}" data-uzun-haric ${id ? '' : 'disabled'} aria-label="Oynat">${ikon('oynat', 18)}</button>
+        <input type="range" class="ses-cubuk" data-ses-cubuk min="0" max="1000" step="1" value="0" ${id ? '' : 'disabled'} aria-label="Sesli mesajda konum">
+        <span class="ses-sure" data-ses-sure>${sureYaz(m.sure || 0)}</span>
+      </div>${alt}`;
   }
 
   function mesajHtml(m, onceki) {
@@ -258,6 +308,8 @@ export default async function (el, { param }) {
     else if (altaIn || alttaydi) alan.scrollTop = alan.scrollHeight;
     asagiGuncelle();
     sabitCiz();
+    secimCiz();
+    sesCiz();
     okunduGonder();
   }
 
@@ -285,7 +337,7 @@ export default async function (el, { param }) {
         }
         k.innerHTML = k.dataset.tur === 'video'
           ? `<video src="${r.url}" controls playsinline preload="metadata"></video>`
-          : `<img src="${r.url}" alt="Fotoğraf" data-buyut>`;
+          : `<img src="${r.url}" alt="Fotoğraf" draggable="false" data-buyut>`;
       } catch {
         k.innerHTML = `<div class="medya-yok">${ikon('resim', 20)} Yüklenemedi (çevrimdışı)</div>`;
       }
@@ -317,9 +369,20 @@ export default async function (el, { param }) {
       <div class="bahis-oneri gizli" data-bahis></div>
       <form class="yazma-satir" data-form>
         <textarea class="yazma-girdi" rows="1" maxlength="${SINIRLAR.mesaj}" placeholder="Mesaj yaz…" aria-label="Mesaj" data-girdi enterkeyhint="${dokunmatik ? 'enter' : 'send'}"></textarea>
-        <button class="gonder-btn" type="submit" aria-label="Gönder">${ikon('gonder', 22)}</button>
+        <button class="gonder-btn" type="submit" aria-label="Gönder" data-gonder>${ikon('gonder', 22)}</button>
+        ${kayitVar ? `<button class="gonder-btn mikrofon-btn" type="button" aria-label="Sesli mesaj: basılı tut, konuş, bırak" data-mikrofon>${ikon('mikrofon', 24)}</button>` : ''}
+        <div class="kayit-katman gizli" data-kayit aria-live="polite"></div>
       </form>`;
     const ta = yazmaEl.querySelector('[data-girdi]');
+    const mik = yazmaEl.querySelector('[data-mikrofon]');
+    if (mik) {
+      mik.addEventListener('pointerdown', (ev) => { if (ev.button > 0) return; ev.preventDefault(); kayitBasla(ev, mik); });
+      mik.addEventListener('pointermove', kayitKaydir);
+      mik.addEventListener('pointerup', () => kayitDurdur(false));
+      mik.addEventListener('pointercancel', () => kayitDurdur(true));
+      mik.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      mik.addEventListener('click', (ev) => ev.preventDefault());
+    }
     const taslak = sessionStorage.getItem(`taslak:${chatId}`);
     if (taslak) ta.value = taslak;
     boyutla(ta);
@@ -327,6 +390,7 @@ export default async function (el, { param }) {
       boyutla(ta);
       sessionStorage.setItem(`taslak:${chatId}`, ta.value);
       bahisKontrol(ta);
+      gonderDugmesi();
     });
     ta.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && !ev.shiftKey && !dokunmatik && !ev.isComposing) {
@@ -351,6 +415,200 @@ export default async function (el, { param }) {
   function boyutla(ta) {
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(140, ta.scrollHeight)}px`;
+    gonderDugmesi();
+  }
+
+  // Kutu boşken gönder yerine mikrofon (WhatsApp gibi)
+  function gonderDugmesi() {
+    const f = yazmaEl.querySelector('[data-form]');
+    if (!f) return;
+    const ta = f.querySelector('[data-girdi]');
+    f.classList.toggle('bos', kayitVar && !ta.value.trim() && !duzenlenen);
+  }
+
+  // ------------------------------------------------------------ ses kaydı (basılı tut: kaydet, bırak: gönder, sola kaydır: iptal, yukarı: tek dinlemelik)
+  const sesSiniri = () => durum.limitler?.sesSure || 60;
+
+  async function kayitBasla(ev, dugme) {
+    if (kayit) return;
+    sesDurdur();
+    const k = { x: ev.clientX, y: ev.clientY, dx: 0, parcalar: [], birakildi: false, iptal: false, tek: false };
+    kayit = k;
+    try { dugme.setPointerCapture(ev.pointerId); } catch { /* */ }
+    const akim = await mikrofonAc();
+    if (!akim) {
+      if (kayit === k) kayit = null;
+      return;
+    }
+    // İzin penceresi çıktıysa parmak/fare çoktan kalkmış olabilir
+    if (k.birakildi || kayit !== k) {
+      akim.getTracks().forEach((t) => t.stop());
+      if (kayit === k) kayit = null;
+      return toast('Kaydetmek için mikrofona basılı tut');
+    }
+    const rec = kaydediciOlustur(akim);
+    k.rec = rec;
+    k.akim = akim;
+    rec.ondataavailable = (e2) => { if (e2.data?.size) k.parcalar.push(e2.data); };
+    rec.onstop = () => kayitBitti(k);
+    rec.start(250);
+    k.bas = Date.now();
+    titret(15);
+    k.zaman = setInterval(() => {
+      if ((Date.now() - k.bas) / 1000 >= sesSiniri()) {
+        toast(sesSiniri() < 120 ? "1 dakika doldu, gönderildi. Premium'da 2 dakika." : '2 dakika doldu, gönderildi.');
+        kayitDurdur(false);
+      } else {
+        kayitCiz();
+      }
+    }, 250);
+    kayitCiz();
+  }
+
+  function kayitKaydir(ev) {
+    const k = kayit;
+    if (!k) return;
+    const dx = k.x - ev.clientX;
+    const dy = k.y - ev.clientY;
+    k.dx = Math.max(0, dx);
+    if (dx > 90) {
+      titret(30);
+      kayitDurdur(true);
+      toast('Sesli mesaj iptal edildi');
+      return;
+    }
+    if (s.tip !== 'kendime') k.tek = dy > 70;
+    kayitCiz();
+  }
+
+  function kayitDurdur(iptal) {
+    const k = kayit;
+    if (!k) return;
+    k.birakildi = true;
+    if (!k.rec) return; // izin bekleniyor; kayitBasla kendisi kapatır
+    kayit = null;
+    k.iptal = iptal;
+    k.sure = (Date.now() - k.bas) / 1000;
+    clearInterval(k.zaman);
+    if (k.rec.state !== 'inactive') k.rec.stop();
+    k.akim.getTracks().forEach((t) => t.stop());
+    kayitCiz();
+  }
+
+  async function kayitBitti(k) {
+    if (k.iptal) return;
+    if (k.sure < 0.8) return toast('Çok kısa. Basılı tut, konuş, sonra bırak.');
+    const blob = new Blob(k.parcalar, { type: (k.rec.mimeType || 'audio/webm').split(';')[0] });
+    if (!blob.size) return toast('Ses kaydedilemedi');
+    if (blob.size > SINIRLAR.dosyaBayt) return toast('Kayıt çok büyük');
+    const sure = Math.max(1, Math.min(sesSiniri(), Math.round(k.sure)));
+    const y = yanit;
+    yanit = null;
+    ekCubukCiz();
+    await gonder(chatId, { tip: k.tek ? 'tek' : 'ses', sure, yanit_id: y?.id }, {
+      blob, dosyaTip: k.tek ? 'tek' : 'ses', ses: k.tek, ad: 'Sesli mesaj',
+      yanit: y ? { id: y.id, gonderen_id: y.gonderen_id, tip: y.tip, metin: mesajOzeti(y) } : null,
+    });
+  }
+
+  function kayitCiz() {
+    const f = yazmaEl.querySelector('[data-form]');
+    if (!f) return;
+    const kat = f.querySelector('[data-kayit]');
+    const k = kayit;
+    const acik = !!(k && k.rec);
+    f.classList.toggle('kayitta', acik);
+    if (!acik) { kat.classList.add('gizli'); kat.innerHTML = ''; return; }
+    const sn = (Date.now() - k.bas) / 1000;
+    const azKaldi = sesSiniri() - sn <= 10;
+    kat.classList.remove('gizli');
+    kat.innerHTML = `
+      <span class="kayit-nokta"></span><b class="kayit-sure ${azKaldi ? 'uyari' : ''}">${sureYaz(sn)}</b>
+      <span class="kayit-ipucu" style="transform:translateX(${-Math.min(90, k.dx)}px);opacity:${1 - Math.min(0.7, k.dx / 120)}">‹ İptal için sola kaydır</span>
+      ${s.tip !== 'kendime' ? `<span class="kayit-tek ${k.tek ? 'acik' : ''}"><b>1</b> ${k.tek ? 'Tek dinlemelik' : '↑'}</span>` : ''}`;
+  }
+
+  // ------------------------------------------------------------ ses çalma (aynı anda tek ses)
+  function sesKutusu(id) {
+    return liste.querySelector(`.mesaj[data-id="${CSS.escape(String(id))}"] .ses-kutu`);
+  }
+  function sesCiz() {
+    if (oynatici.mesaj == null) return;
+    const k = sesKutusu(oynatici.mesaj);
+    if (!k) return;
+    const a = oynatici.audio;
+    const caliyor = !!a && !a.paused;
+    const t = a ? a.currentTime : 0;
+    k.classList.toggle('caliyor', caliyor);
+    const b = k.querySelector('[data-oynat]');
+    const ik = caliyor ? 'duraklat' : 'oynat';
+    if (b.dataset.ik !== ik) { b.dataset.ik = ik; b.innerHTML = ikon(ik, 18); b.setAttribute('aria-label', caliyor ? 'Durdur' : 'Oynat'); }
+    if (!k._surukle) {
+      k.querySelector('[data-ses-cubuk]').value = oynatici.sure ? Math.round(Math.min(1, t / oynatici.sure) * 1000) : 0;
+      k.querySelector('[data-ses-sure]').textContent = sureYaz(caliyor || t > 0 ? t : oynatici.sure);
+    }
+  }
+  function sesDurdur() {
+    const id = oynatici.mesaj;
+    if (oynatici.audio) { oynatici.audio.pause(); oynatici.audio = null; }
+    oynatici.mesaj = null;
+    const k = id != null && sesKutusu(id);
+    if (!k) return;
+    k.classList.remove('caliyor');
+    const b = k.querySelector('[data-oynat]');
+    b.dataset.ik = 'oynat';
+    b.innerHTML = ikon('oynat', 18);
+    k.querySelector('[data-ses-cubuk]').value = 0;
+    k.querySelector('[data-ses-sure]').textContent = sureYaz(mesajlar.find((x) => x.id === id)?.sure || 0);
+  }
+  async function sesOynat(m, oran = null) {
+    if (oynatici.mesaj === m.id && oynatici.audio) {
+      const a = oynatici.audio;
+      if (oran !== null) { a.currentTime = oran * oynatici.sure; sesCiz(); return; }
+      if (a.paused) a.play().catch(() => {}); else a.pause();
+      return;
+    }
+    sesDurdur();
+    const id = m.dosya?.id;
+    if (!id) return;
+    oynatici.mesaj = m.id;
+    oynatici.sure = m.sure || 0;
+    let r;
+    try {
+      r = await depo.medyaGetir(id);
+    } catch {
+      if (oynatici.mesaj === m.id) sesDurdur();
+      return toast('Ses yüklenemedi (çevrimdışı)');
+    }
+    if (oynatici.mesaj !== m.id) return; // bu arada başka ses seçildi
+    if (!r) { sesDurdur(); return toast('Bu sesli mesaj artık bu cihazda ve sunucuda yok'); }
+    const a = new Audio(r.url);
+    oynatici.audio = a;
+    a.addEventListener('loadedmetadata', () => { if (Number.isFinite(a.duration) && a.duration > 0) oynatici.sure = a.duration; });
+    a.addEventListener('timeupdate', sesCiz);
+    a.addEventListener('play', sesCiz);
+    a.addEventListener('pause', sesCiz);
+    a.addEventListener('ended', () => { if (oynatici.audio === a) sesDurdur(); });
+    if (oran) { try { a.currentTime = oran * oynatici.sure; } catch { /* */ } }
+    try { await a.play(); } catch { if (oynatici.audio === a) sesDurdur(); toast('Ses çalınamadı'); }
+  }
+
+  async function yaziyaCevir(m) {
+    if (ceviriliyor.has(m.id)) return;
+    ceviriliyor.add(m.id);
+    ciz();
+    try {
+      const r = await api(`/api/mesajlar/${m.id}/yaziya`, { method: 'POST' });
+      const guncel = (await depo.mesajAl(m.id)) || m;
+      await depo.mesajlariYaz([{ ...guncel, ceviri: r.ceviri }]);
+      if (typeof r.kalan === 'number' && r.kalan <= 2) toast(r.kalan ? `Bugün ${r.kalan} çeviri hakkın kaldı` : 'Bugünkü son çeviri hakkını kullandın');
+    } catch (err) {
+      if (err.veri?.hak) hakKart(err.veri);
+      else toast(err.message);
+    } finally {
+      ceviriliyor.delete(m.id);
+      await yenidenYukle();
+    }
   }
 
   function ekCubukCiz() {
@@ -364,6 +622,7 @@ export default async function (el, { param }) {
     } else {
       c.innerHTML = '';
     }
+    gonderDugmesi();
   }
 
   function bahisKontrol(ta) {
@@ -471,6 +730,8 @@ export default async function (el, { param }) {
       <div class="yigin kucuk" data-secenekler></div>
       <button class="btn ikincil orta-boy" data-ekle>${ikon('arti', 18)} Seçenek ekle</button>
       <label class="satir anahtar-satir"><input type="checkbox" data-coklu> <span>Birden fazla seçilebilsin</span></label>
+      <label class="satir anahtar-satir"><input type="checkbox" data-anonim> <span><b>Gizli oy</b><br><span class="soluk kucuk-yazi">Kimin neye oy verdiği kimseye görünmez, sadece sayılar.</span></span></label>
+      <label class="satir anahtar-satir"><input type="checkbox" data-sonuc-gizli> <span><b>Sonuçlar oy verince görünsün</b><br><span class="soluk kucuk-yazi">Oy vermeyen sonuçları göremez, kimse etkilenmez.</span></span></label>
       <p class="soluk kucuk-yazi" style="margin:0">Anketler 30 gün sonra silinir.</p>
       <button class="btn tam" data-olustur>Gönder</button>`);
     const kap = m.el.querySelector('[data-secenekler]');
@@ -492,7 +753,8 @@ export default async function (el, { param }) {
       if (secenekler.length < 2) return toast('En az 2 seçenek yaz');
       if (new Set(secenekler.map((x) => x.toLocaleLowerCase('tr'))).size !== secenekler.length) return toast('Aynı seçenek iki kez yazılmış');
       m.kapat();
-      await gonder(chatId, { tip: 'anket', anket: { soru, secenekler, coklu: m.el.querySelector('[data-coklu]').checked } });
+      const isaret = (x) => m.el.querySelector(x).checked;
+      await gonder(chatId, { tip: 'anket', anket: { soru, secenekler, coklu: isaret('[data-coklu]'), anonim: isaret('[data-anonim]'), sonuc_gizli: isaret('[data-sonuc-gizli]') } });
     };
   }
 
@@ -593,24 +855,26 @@ export default async function (el, { param }) {
     const p = durum.limitler || {};
     const benimTepki = (m.tepkiler || []).find((t) => t.u === ben.id)?.e;
     const yonetici = detay && (detay.rol === 'baskan' || detay.rol === 'yardimci');
-    const herkestenSilebilir = !m.silindi && (benim || (s.tip === 'grup' && yonetici) || (s.tip === 'genel' && ben.admin));
     const duzenlenebilir = benim && m.tip === 'metin' && !m.silindi && Date.now() - m.olusturma < DUZENLEME_MS;
     const sabitlenebilir = !m.silindi && (s.tip !== 'grup' || yonetici) && (s.tip !== 'genel' || ben.admin);
     const sabitMi = (s.sabit_mesaj_id || detay?.sabit_mesaj_id) === m.id;
+    const kopyaMetni = m.metin || m.ceviri;
     const secenekler = [
       !m.silindi && ['yanitla', 'Yanıtla', '↩'],
-      m.metin && !m.silindi && ['kopyala', 'Kopyala', ikon('kopyala', 18)],
+      kopyaMetni && !m.silindi && ['kopyala', 'Kopyala', ikon('kopyala', 18)],
       duzenlenebilir && ['duzenle', 'Düzenle', ikon('kalem', 18)],
+      m.tip === 'ses' && !m.silindi && !m.ceviri && durum.ozellikler?.kumru && ['cevir', 'Yazıya çevir', ikon('yazi', 18)],
       sabitlenebilir && ['sabitle', sabitMi ? 'Sabitlemeyi kaldır' : 'Sabitle', '📌', !p.sabitleme],
       m.tip === 'gif' && !m.silindi && durum.ozellikler?.gif && ['gifkaydet', "GIF'i kaydet", ikon('yildiz', 18)],
-      m.tip === 'anket' && m.anket && ['oylar', 'Oyları gör', ikon('grafik', 18)],
-      ['bendensil', 'Benden sil', ikon('cop', 18)],
-      herkestenSilebilir && ['herkessil', 'Herkesten sil', ikon('cop', 18)],
+      m.tip === 'anket' && m.anket && !m.anket.anonim && m.anket.sayilar !== null && ['oylar', 'Oyları gör', ikon('grafik', 18)],
+      ['sec', 'Seç', ikon('sec', 18)],
+      ['sil', 'Sil', ikon('cop', 18)],
       !benim && !m.silindi && ['sikayet', 'Şikayet et', ikon('bayrak', 18)],
     ].filter(Boolean);
+    void yonetici;
     const mm = modal(`
       ${!m.silindi ? `<div class="tepki-sec">${TEPKILER.map((t) => `<button class="${benimTepki === t ? 'secili' : ''}" data-t="${t}" aria-label="${t}">${t}</button>`).join('')}</div>` : ''}
-      <div class="menu-liste">${secenekler.map(([k, ad, ik, prem]) => `<button class="menu-oge ${k.endsWith('sil') ? 'tehlike-yazi' : ''}" data-x="${k}"><span class="menu-ikon">${ik}</span>${ad}${prem ? ' <span class="rozet kral">KRAL</span>' : ''}</button>`).join('')}</div>`);
+      <div class="menu-liste">${secenekler.map(([k, ad, ik, prem]) => `<button class="menu-oge ${k === 'sil' ? 'tehlike-yazi' : ''}" data-x="${k}"><span class="menu-ikon">${ik}</span>${ad}${prem ? ' <span class="rozet kral">KRAL</span>' : ''}</button>`).join('')}</div>`);
     mm.el.addEventListener('click', async (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
@@ -626,7 +890,13 @@ export default async function (el, { param }) {
           yanit = m; duzenlenen = null; ekCubukCiz();
           yazmaEl.querySelector('[data-girdi]')?.focus();
         } else if (x === 'kopyala') {
-          kopyala(m.metin);
+          kopyala(kopyaMetni);
+        } else if (x === 'cevir') {
+          yaziyaCevir(m);
+        } else if (x === 'sec') {
+          secimAc(m);
+        } else if (x === 'sil') {
+          await silDialog([m]);
         } else if (x === 'duzenle') {
           duzenlenen = m; yanit = null;
           const ta = yazmaEl.querySelector('[data-girdi]');
@@ -644,19 +914,6 @@ export default async function (el, { param }) {
           toast('GIF kaydedildi');
         } else if (x === 'oylar') {
           oylarModal(m);
-        } else if (x === 'bendensil') {
-          if (!(await onay('Mesaj senden silinsin mi?', { evet: 'Benden sil', tehlike: true }))) return;
-          await api(`/api/mesajlar/${m.id}`, { method: 'DELETE' });
-          if (m.dosya?.id) depo.medyaSil(m.dosya.id).catch(() => {});
-          await depo.mesajlariSil([m.id]);
-          await yenidenYukle();
-        } else if (x === 'herkessil') {
-          if (!(await onay('Mesaj herkesten silinsin mi?', { evet: 'Herkesten sil', tehlike: true }))) return;
-          await api(`/api/mesajlar/${m.id}?herkes=1`, { method: 'DELETE' });
-          if (m.dosya?.id) depo.medyaSil(m.dosya.id).catch(() => {});
-          await depo.mesajlariYaz([{ ...m, silindi: true, metin: null, url: null, dosya: null, tepkiler: [], anket: undefined }]);
-          await yenidenYukle();
-          hemenYokla();
         } else if (x === 'sikayet') {
           sikayetModal('mesaj', String(m.id));
         }
@@ -665,6 +922,96 @@ export default async function (el, { param }) {
         else toast(err.message);
       }
     });
+  }
+
+  function herkestenSilinebilir(m) {
+    const yonetici = detay && (detay.rol === 'baskan' || detay.rol === 'yardimci');
+    return !m.silindi && typeof m.id === 'number'
+      && (m.gonderen_id === ben.id || (s.tip === 'grup' && yonetici) || (s.tip === 'genel' && ben.admin));
+  }
+
+  // Sil: "Benden sil" / (izin varsa) "Herkesten sil". Tek mesaj ya da seçilenler.
+  async function silDialog(ms) {
+    ms = ms.filter((m) => typeof m.id === 'number');
+    if (!ms.length) return false;
+    const herkes = ms.every(herkestenSilinebilir);
+    const secim = await new Promise((coz) => {
+      const mm = modal(`<h2>${ms.length > 1 ? `${ms.length} mesaj silinsin mi?` : 'Mesaj silinsin mi?'}</h2>
+        <div class="yigin">
+          ${herkes ? '<button class="btn tam tehlike" data-s="herkes">Herkesten sil</button>' : ''}
+          <button class="btn tam ${herkes ? 'ikincil' : 'tehlike'}" data-s="ben">Benden sil</button>
+          <button class="btn tam hayalet" data-kapat>Vazgeç</button>
+        </div>`);
+      let v = null;
+      mm.el.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-s]');
+        if (b) { v = b.dataset.s; mm.kapat(); }
+      });
+      mm.el.addEventListener('close', () => coz(v));
+    });
+    if (!secim) return false;
+    let sorun = null;
+    for (const m of ms) {
+      try {
+        if (oynatici.mesaj === m.id) sesDurdur();
+        if (secim === 'herkes') {
+          await api(`/api/mesajlar/${m.id}?herkes=1`, { method: 'DELETE' });
+          await depo.mesajlariYaz([{ ...m, silindi: true, metin: null, url: null, dosya: null, ceviri: null, tepkiler: [], anket: undefined }]);
+        } else {
+          await api(`/api/mesajlar/${m.id}`, { method: 'DELETE' });
+          await depo.mesajlariSil([m.id]);
+        }
+        if (m.dosya?.id) depo.medyaSil(m.dosya.id).catch(() => {});
+      } catch (err) { sorun = err; }
+    }
+    await yenidenYukle();
+    hemenYokla();
+    if (sorun) toast(sorun.message);
+    return true;
+  }
+
+  // ------------------------------------------------------------ "Seç" modu
+  const secilebilir = (m) => m && typeof m.id === 'number' && m.tip !== 'sistem';
+  function secimAc(m) {
+    secimModu = true;
+    secili.clear();
+    if (secilebilir(m)) secili.add(m.id);
+    secimCiz();
+  }
+  function secimKapat() {
+    secimModu = false;
+    secili.clear();
+    secimCiz();
+  }
+  function secimDegistir(m) {
+    if (!secilebilir(m)) return;
+    if (secili.has(m.id)) secili.delete(m.id); else secili.add(m.id);
+    if (!secili.size) return secimKapat();
+    secimCiz();
+  }
+  function secimCiz() {
+    for (const id of [...secili]) if (!mesajlar.some((m) => m.id === id)) secili.delete(id);
+    if (secimModu && !secili.size) secimModu = false;
+    el.querySelector('.sohbet-ekran')?.classList.toggle('secim', secimModu);
+    const say = el.querySelector('[data-secim-sayi]');
+    if (say) say.textContent = `${secili.size} seçildi`;
+    for (const n of liste.querySelectorAll('.mesaj')) n.classList.toggle('secili', secili.has(Number(n.dataset.id)));
+  }
+  function secimKopyala() {
+    const ms = mesajlar.filter((m) => secili.has(m.id));
+    if (!ms.length) return;
+    const satirlar = ms.map((m) => {
+      const yazi = m.metin || m.ceviri || mesajOzeti(m);
+      if (ms.length === 1) return yazi;
+      const ad = m.gonderen_id === ben.id ? ben.ad : (kisiBul(m.gonderen_id)?.ad || 'Biri');
+      return `[${saat(m.olusturma)}] ${ad}: ${yazi}`;
+    });
+    kopyala(satirlar.join('\n'), ms.length > 1 ? `${ms.length} mesaj kopyalandı` : 'Kopyalandı');
+    secimKapat();
+  }
+  async function secimSil() {
+    const ms = mesajlar.filter((m) => secili.has(m.id));
+    if (await silDialog(ms)) secimKapat();
   }
 
   async function tepkiVer(m, emoji) {
@@ -684,14 +1031,18 @@ export default async function (el, { param }) {
   }
 
   async function oyVer(m, i) {
-    const a = m.anket;
-    let secim = new Set(a.oylar.filter((o) => o.u === ben.id).map((o) => o.i));
+    const a = anketVeri(m.anket);
+    let secim = new Set(a.benim);
     if (a.coklu) { if (secim.has(i)) secim.delete(i); else secim.add(i); } else secim = secim.has(i) ? new Set() : new Set([i]);
-    const oylar = a.oylar.filter((o) => o.u !== ben.id).concat([...secim].map((x) => ({ u: ben.id, i: x })));
-    await depo.mesajlariYaz([{ ...m, anket: { ...a, oylar } }]);
+    // İyimser güncelleme: sayılar görünüyorsa kendi oyumu yansıt
+    const sayilar = a.sayilar && a.sayilar.map((n, x) => n - (a.benim.includes(x) ? 1 : 0) + (secim.has(x) ? 1 : 0));
+    const kisi = a.kisi === null ? null : a.kisi - (a.benim.length ? 1 : 0) + (secim.size ? 1 : 0);
+    const oylar = a.oylar.filter((o) => o.u !== ben.id).concat(a.anonim ? [] : [...secim].map((x) => ({ u: ben.id, i: x })));
+    await depo.mesajlariYaz([{ ...m, anket: { ...a, benim: [...secim], sayilar, kisi, oylar } }]);
     await yenidenYukle();
     try {
-      await api(`/api/mesajlar/${m.id}/oy`, { method: 'POST', body: { secimler: [...secim] } });
+      const r = await api(`/api/mesajlar/${m.id}/oy`, { method: 'POST', body: { secimler: [...secim] } });
+      if (r.mesaj) { await depo.kisileriYaz(r.kisiler || {}); await depo.mesajlariYaz([r.mesaj]); await yenidenYukle(); }
       hemenYokla();
     } catch (err) {
       toast(err.message);
@@ -712,6 +1063,7 @@ export default async function (el, { param }) {
   }
 
   async function tekAc(m) {
+    if (m.dosya?.mime?.startsWith('audio/')) return tekDinle(m);
     const android = uygulamaIcindeMi() && window.Capacitor?.getPlatform?.() === 'android';
     if (!android) {
       const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -731,6 +1083,22 @@ export default async function (el, { param }) {
       const mm = modal(`<div class="tek-izleyici">${video ? `<video src="${url}" autoplay playsinline controls></video>` : `<img src="${url}" alt="">`}</div>
         <button class="btn tam ikincil" data-kapat>Kapat</button>`, { sinif: 'tam-ekran' });
       mm.el.addEventListener('close', () => URL.revokeObjectURL(url));
+      await depo.mesajlariYaz([{ ...m, tek: { ...(m.tek || {}), acildi: true } }]);
+      await yenidenYukle();
+    } catch (err) { toast(err.message); }
+  }
+
+  // Tek dinlemelik ses: bir kez çalınır, pencere kapanınca biter (ses ekran görüntüsüyle korunamaz; her yerde açılır)
+  async function tekDinle(m) {
+    if (!(await onay('Tek dinlemelik sesli mesaj. Bir kez dinleyebilirsin, kapatınca bir daha açılmaz.', { evet: 'Dinle' }))) return;
+    try {
+      sesDurdur();
+      const res = await api(`/api/mesajlar/${m.id}/ac`, { method: 'POST' });
+      const url = URL.createObjectURL(await res.blob());
+      const mm = modal(`<h2>${ikon('mikrofon', 20)} Tek dinlemelik</h2>
+        <audio src="${url}" autoplay controls controlslist="nodownload noplaybackrate" class="tek-ses"></audio>
+        <button class="btn tam ikincil" data-kapat>Kapat</button>`);
+      mm.el.addEventListener('close', () => { mm.el.querySelector('audio')?.pause(); URL.revokeObjectURL(url); });
       await depo.mesajlariYaz([{ ...m, tek: { ...(m.tek || {}), acildi: true } }]);
       await yenidenYukle();
     } catch (err) { toast(err.message); }
@@ -766,9 +1134,6 @@ export default async function (el, { param }) {
   }
 
   // ------------------------------------------------------------ olaylar
-  let basmaZaman = null;
-  let basmaKonum = null;
-  let menuAcildi = 0;
   const mesajBul = (n) => {
     const k = n?.closest('[data-id]')?.dataset.id;
     if (!k) return null;
@@ -777,6 +1142,14 @@ export default async function (el, { param }) {
 
   el.addEventListener('click', async (ev) => {
     const t = ev.target;
+    // Seç modu: dokunmak seçer, başka bir şey yapmaz
+    if (t.closest('[data-secim-kapat]')) return secimKapat();
+    if (t.closest('[data-secim-kopyala]')) return secimKopyala();
+    if (t.closest('[data-secim-sil]')) return secimSil();
+    if (secimModu && t.closest('.mesaj')) {
+      ev.preventDefault();
+      return secimDegistir(mesajBul(t));
+    }
     if (t.closest('[data-git]')) {
       ev.preventDefault();
       return mesajaGit(Number(t.closest('[data-git]').dataset.git));
@@ -819,40 +1192,45 @@ export default async function (el, { param }) {
     if (oy) return oyVer(m, Number(oy.dataset.oy));
     if (t.closest('[data-oylar]')) return oylarModal(m);
     if (t.closest('[data-tek]')) return tekAc(m);
+    if (t.closest('[data-oynat]')) return sesOynat(m);
+    if (t.closest('[data-cevir]')) return yaziyaCevir(m);
+    if (t.closest('input, [data-ses-cubuk]')) return;
     if (t.closest('[data-buyut]')) return buyut(t.closest('[data-buyut]').src);
     const ind = t.closest('[data-indir]');
     if (ind) return dosyaIndir(ind.dataset.indir, ind.dataset.ad);
     if (t.closest('a')) return;
-    if (Date.now() - menuAcildi < 800) return; // uzun basmayla zaten açıldı
     if (!dokunmatik && t.closest('.balon2')) mesajMenu(m);
   });
 
-  // Uzun basma (dokunmatik) ve sağ tık
-  liste.addEventListener('pointerdown', (ev) => {
-    const m = mesajBul(ev.target);
-    if (!m || ev.button > 0) return;
-    basmaKonum = [ev.clientX, ev.clientY];
-    clearTimeout(basmaZaman);
-    basmaZaman = setTimeout(() => {
-      menuAcildi = Date.now();
-      if (navigator.vibrate) navigator.vibrate(15);
-      mesajMenu(m);
-    }, 480);
-  });
-  const iptal = () => clearTimeout(basmaZaman);
-  liste.addEventListener('pointerup', iptal);
-  liste.addEventListener('pointercancel', iptal);
-  liste.addEventListener('pointermove', (ev) => {
-    if (basmaKonum && Math.hypot(ev.clientX - basmaKonum[0], ev.clientY - basmaKonum[1]) > 10) iptal();
-  });
-  liste.addEventListener('contextmenu', (ev) => {
-    const m = mesajBul(ev.target);
+  // Uzun basma (telefonda ~400 ms) ve sağ tık: mesaj menüsü (Seç modunda seçer)
+  uzunBas(liste, '.mesaj', (n) => {
+    const m = mesajBul(n);
     if (!m) return;
-    ev.preventDefault();
-    if (Date.now() - menuAcildi < 800) return;
-    iptal();
-    mesajMenu(m);
+    if (secimModu) secimDegistir(m); else mesajMenu(m);
   });
+
+  // Sesli mesaj ilerleme çubuğu: sürüklerken süreyi göster, bırakınca o noktaya git
+  liste.addEventListener('input', (ev) => {
+    const c = ev.target.closest('[data-ses-cubuk]');
+    if (!c) return;
+    const k = c.closest('.ses-kutu');
+    k._surukle = true;
+    const m = mesajBul(c);
+    const sure = oynatici.mesaj === m?.id ? oynatici.sure : (m?.sure || 0);
+    k.querySelector('[data-ses-sure]').textContent = sureYaz((c.value / 1000) * sure);
+  });
+  liste.addEventListener('change', (ev) => {
+    const c = ev.target.closest('[data-ses-cubuk]');
+    if (!c) return;
+    c.closest('.ses-kutu')._surukle = false;
+    const m = mesajBul(c);
+    if (m) sesOynat(m, c.value / 1000);
+  });
+
+  const tusla = (ev) => {
+    if (ev.key === 'Escape' && secimModu) secimKapat();
+  };
+  document.addEventListener('keydown', tusla);
 
   el.addEventListener('submit', (ev) => {
     if (!ev.target.matches('[data-form]')) return;
@@ -943,7 +1321,10 @@ export default async function (el, { param }) {
   return () => {
     kapat.forEach((f) => f());
     clearInterval(sureliZaman);
+    sesDurdur();
+    kayitDurdur(true);
     document.removeEventListener('visibilitychange', gorunurluk);
+    document.removeEventListener('keydown', tusla);
     document.body.classList.remove('sohbet-acik');
     modAyarla('diger');
   };

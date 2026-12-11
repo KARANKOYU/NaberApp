@@ -22,6 +22,8 @@ export function benBilgisi(u) {
     gruba_ekleme: u.gruba_ekleme,
     isim_rengi: u.isim_rengi,
     profil_kapak_id: u.profil_kapak_id,
+    foto_id: u.foto_id || null,
+    hakkinda: u.hakkinda || '',
     bilgi_goruldu: !!u.bilgi_goruldu,
     uyari: u.uyari || null,
   };

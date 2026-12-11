@@ -27,6 +27,7 @@ ucretsiz/   Cloudflare Pages + Pages Functions + D1 + Cron Trigger (tamamen ücr
 
 ## Nasıl çalıştırılır?
 
+- **Geliştirici / yeni oturum:** önce [`devir/README.md`](devir/README.md) (mimari, durum, testler, kurallar).
 - **VPS:** [`vps/README.md`](vps/README.md) — PostgreSQL kurulumu, `.env`, `pm2 start`, `ufw allow 4000`.
 - **Ücretsiz (Cloudflare):** [`ucretsiz/README.md`](ucretsiz/README.md) — wrangler, D1 migration, secret'lar, Cron Trigger.
 

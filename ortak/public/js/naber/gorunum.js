@@ -23,7 +23,7 @@ export function mesajOzeti(m) {
   if (!m) return '';
   if (m.silindi) return 'Bu mesaj silindi';
   if (m.tip === 'metin' || m.tip === 'sistem') return m.metin || '';
-  if (m.tip === 'anket') return `📊 ${m.metin || (m.anket?.soru ?? 'Anket')}`;
+  if (m.tip === 'anket') return m.anket ? `📊 ${m.anket.soru}` : '📊 Anket sona erdi';
   if (m.tip === 'dosya') return `📎 ${m.metin || m.dosya?.ad || m.dosya_ad || 'Dosya'}`;
   if (m.tip === 'gorsel' && m.metin) return `📷 ${m.metin}`;
   return TIP_ONIZLEME[m.tip] || '';

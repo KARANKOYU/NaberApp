@@ -109,6 +109,7 @@ export default async function (el, { param }) {
     const p = durum.limitler || {};
     const sec = [];
     if (u.arkadas) sec.push(['mesaj', 'Mesaj gönder', ikon('sohbet', 18)]);
+    else if (d.tip === 'grup' && !u.engelli) sec.push(['istek', 'Arkadaşlık isteği gönder', ikon('arti', 18)]);
     if (d.tip === 'grup' && benimRol === 'baskan') {
       if (u.rol !== 'yardimci') sec.push(['yardimci', 'Yardımcı yap', ikon('yildiz', 18), !p.yardimci]);
       if (u.rol === 'yardimci') sec.push(['uye', 'Yardımcılıktan al', ikon('kullanici', 18)]);
@@ -127,6 +128,12 @@ export default async function (el, { param }) {
         try {
           const r = await api('/api/sohbetler/birebir', { method: 'POST', body: { user_id: u.id } });
           window.git(`/naberapp/s/${r.id}`);
+        } catch (err) { toast(err.message); }
+      } else if (x === 'istek') {
+        try {
+          const r = await api('/api/arkadaslar/istek', { method: 'POST', body: { user_id: u.id } });
+          toast(r.arkadas ? `${r.ad} ile artık arkadaşsınız` : `${r.ad} kişisine istek gönderildi`);
+          if (r.arkadas) await yukle();
         } catch (err) { toast(err.message); }
       } else if (x === 'yardimci' || x === 'uye') {
         if (x === 'yardimci' && !p.yardimci) return premiumKart('Yardımcı atamak (Kral)');
@@ -174,9 +181,9 @@ export default async function (el, { param }) {
       } catch (err) { toast(err.message); }
     } else if (x === 'ekle') {
       const secilen = await arkadasSecici({ haric: new Set(d.uyeler.map((u) => u.id)), baslik: 'Üye ekle' });
-      if (!secilen?.length) return;
+      if (!secilen || (!secilen.ids.length && !secilen.kodlar.length)) return;
       try {
-        const r = await api(`${yol}/uyeler`, { method: 'POST', body: { user_ids: secilen } });
+        const r = await api(`${yol}/uyeler`, { method: 'POST', body: { user_ids: secilen.ids, kodlar: secilen.kodlar } });
         toast(`${r.eklenen} kişi eklendi${r.davet ? `, ${r.davet} kişiye davet gitti` : ''}`);
         await yukle();
       } catch (err) { toast(err.message); }

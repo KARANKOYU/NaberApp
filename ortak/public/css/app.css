@@ -522,6 +522,7 @@ body.sohbet-acik #app { padding-bottom: 0; }
 .anket-cubuk { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 18%, transparent); margin-top: 4px; overflow: hidden; }
 .anket-cubuk span { display: block; height: 100%; border-radius: 3px; background: currentColor; opacity: 0.85; }
 .anket-alt { background: none; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); color: inherit; padding: 8px 0 2px; font-size: 13px; font-weight: 600; }
+.anket-bitti { display: flex; align-items: center; gap: 8px; font-weight: 600; opacity: .75; }
 .mesaj.vurgula .balon2 { animation: vurgula 1.4s; }
 @keyframes vurgula { 0%, 40% { box-shadow: 0 0 0 4px var(--mor); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .asagi-btn {

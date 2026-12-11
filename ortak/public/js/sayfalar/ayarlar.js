@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { e, ikon, toast, avatar, rozet, okIkon, onay, boyutYaz } from '../ui.js';
+import { e, ikon, toast, avatar, rozet, okIkon, onay, boyutYaz, kopyala } from '../ui.js';
 import { durum } from '../durum.js';
 import { git, oturumYenile } from '../app.js';
 import { durdur } from '../naber/senkron.js';
@@ -33,6 +33,13 @@ export default async function ayarlar(el) {
         <p class="soluk kucuk-yazi" style="margin:0">Kullanıcı adını sadece yönetici değiştirebilir.</p>
         <button class="btn orta-boy">Kaydet</button>
       </form>
+      <div class="kart ince satir arali" id="arkadas-kodu">
+        <div><div class="soluk kucuk-yazi">Arkadaş kodun</div><div class="kod-buyuk" data-kod>${e(u.arkadas_kodu || '')}</div></div>
+        <div class="satir" style="gap:8px">
+          <button class="ikon-btn" data-kod-kopyala aria-label="Kodu kopyala">${ikon('kopyala', 20)}</button>
+          <button class="btn kucuk ikincil" data-kod-yenile>Yenile</button>
+        </div>
+      </div>
     </section>
 
     <section class="yigin">
@@ -123,6 +130,17 @@ export default async function ayarlar(el) {
     localStorage.setItem('tema', b.dataset.tema);
     el.querySelectorAll('[data-tema]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.dataset.tema === 'acik' ? '#F4F5F7' : '#0F1115');
+  };
+  el.querySelector('#arkadas-kodu').onclick = async (ev) => {
+    if (ev.target.closest('[data-kod-kopyala]')) return kopyala(durum.ben.arkadas_kodu, 'Kod kopyalandı');
+    if (!ev.target.closest('[data-kod-yenile]')) return;
+    if (!(await onay('Kodun yenilensin mi? Eski kod artık çalışmaz; mevcut arkadaşların etkilenmez.', { evet: 'Yenile' }))) return;
+    try {
+      const r = await api('/api/ben/kod-yenile', { method: 'POST' });
+      durum.ben.arkadas_kodu = r.arkadas_kodu;
+      el.querySelector('[data-kod]').textContent = r.arkadas_kodu;
+      toast('Yeni kodun hazır');
+    } catch (err) { toast(err.message); }
   };
   el.querySelector('#cikis').onclick = async () => {
     if (!(await onay('Çıkış yapılsın mı? Bu cihazdaki NaberApp mesajları ve medyası da silinir.', { evet: 'Çıkış yap' }))) return;

@@ -6,7 +6,7 @@
 //  * GET /api/guncellemeler?son=T : hiçbir şey değişmediyse sadece sayac satırını okuyup döner.
 //  * İmleç (son) sunucu saatinden 5 sn geride verilir; yarışta kaçan yazma olmasın diye. İstemci id ile tekilleştirir.
 import { hata, metin, simdi, GUN, yeniId, jsonOku, tamsayi } from '../yardimci.js';
-import { girisGerekli, adminGerekli } from '../oturum.js';
+import { girisGerekli, adminGerekli, benzersizKod } from '../oturum.js';
 import { sinirla } from '../sinir.js';
 import { planBilgi, SINIRLAR, TEPKILER } from '../../public/js/planlar.js';
 
@@ -381,18 +381,43 @@ export async function mesajSayisi(c) {
 
 // ---------------------------------------------------------------- grup üyeliği yardımcıları
 
-async function uyeEkleVeyaDavet(c, s, hedefIds, t) {
+// Kod normalleştirme: "abc123", "ABC-123" → "ABC-123"
+function kodNormal(v) {
+  const kod = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (kod.length !== 6) throw hata(400, 'Arkadaş kodu 6 karakter (örn. ABC-123)');
+  return `${kod.slice(0, 3)}-${kod.slice(3)}`;
+}
+
+// Arkadaş kodlarını kişi id'lerine çevir (bulunamayan kod hata verir)
+async function kodlarCoz(c, kodlar) {
+  const ids = [];
+  for (const k of kodlar.slice(0, 10)) {
+    const kod = kodNormal(k);
+    const h = await c.db.get('SELECT id FROM users WHERE arkadas_kodu = $1 AND askida = 0', [kod]);
+    if (!h || (await engelVar(c.db, c.user.id, h.id))) throw hata(404, `${kod} koduyla kimse bulunamadı`);
+    ids.push(h.id);
+  }
+  return ids;
+}
+
+// Arkadaşlar listeden seçilir (hedefIds) veya kodla eklenir (kodluIds).
+// Kodla eklenen kişi arkadaşın değilse doğrudan eklenmez, gruba davet gider.
+async function uyeEkleVeyaDavet(c, s, hedefIds, t, kodluIds = []) {
   const ben = c.user;
   const eklenen = [];
   const davet = [];
-  for (const id of [...new Set(hedefIds.map(String))]) {
-    if (id === ben.id) continue;
+  const hedefler = [...hedefIds.map((id) => ({ id: String(id) })), ...kodluIds.map((id) => ({ id, kodla: true }))];
+  const gorulen = new Set();
+  for (const { id, kodla } of hedefler) {
+    if (id === ben.id || gorulen.has(id)) continue;
+    gorulen.add(id);
     const h = await c.db.get('SELECT id, ad, gruba_ekleme FROM users WHERE id = $1 AND askida = 0', [id]);
     if (!h) continue;
-    if (!(await arkadasMi(c.db, ben.id, id))) throw hata(400, `${h.ad} arkadaş listende değil`);
+    const arkadas = await arkadasMi(c.db, ben.id, id);
+    if (!arkadas && !kodla) throw hata(400, `${h.ad} arkadaş listende değil`);
     if (await engelVar(c.db, ben.id, id)) throw hata(400, `${h.ad} eklenemiyor`);
     if (await c.db.get('SELECT 1 AS x FROM chat_members WHERE chat_id = $1 AND user_id = $2', [s.id, id])) continue;
-    if (h.gruba_ekleme === 'kimse') {
+    if (h.gruba_ekleme === 'kimse' || !arkadas) {
       const var_ = await c.db.get("SELECT id FROM group_invites WHERE chat_id = $1 AND davetli_id = $2 AND durum = 'bekliyor'", [s.id, id]);
       if (!var_) davet.push(h);
     } else {
@@ -722,8 +747,9 @@ export const rotalar = [
       const y = await c.db.get('SELECT id FROM messages WHERE id = $1 AND chat_id = $2', [Number(b.yanit_id) || 0, s.id]);
       if (y) yanitId = y.id;
     }
-    let bitis = Number(s.sureli_sn) ? now + Number(s.sureli_sn) * 1000 : null;
-    if (anket) bitis = Math.min(bitis || Infinity, now + ANKET_MS);
+    // messages.bitis sadece kaybolan mesaj içindir; anketin 30 günlük süresi polls.bitis'te
+    const bitis = Number(s.sureli_sn) ? now + Number(s.sureli_sn) * 1000 : null;
+    const anketBitis = Math.min(bitis || Infinity, now + ANKET_MS);
 
     const r = await c.db.get(
       `INSERT INTO messages (chat_id, gonderen_id, tip, metin, url, dosya_id, dosya_ad, dosya_boyut, dosya_mime, yanit_id, bitis, istemci_id, olusturma, guncelleme)
@@ -735,7 +761,7 @@ export const rotalar = [
     if (anket) {
       islemler.push({
         sql: 'INSERT INTO polls (message_id, soru, secenekler_json, coklu_secim, bitis) VALUES ($1, $2, $3, $4, $5)',
-        params: [r.id, anket.soru, JSON.stringify(anket.secenekler), anket.coklu, bitis],
+        params: [r.id, anket.soru, JSON.stringify(anket.secenekler), anket.coklu, anketBitis],
       });
     }
     // Kendi mesajım okunmuş sayılır
@@ -923,6 +949,7 @@ export const rotalar = [
     const b = await c.body();
     const ad = metin(b.ad, SINIRLAR.baslik, { alan: 'Grup adı' });
     const uyeler = Array.isArray(b.uyeler) ? b.uyeler.slice(0, 100) : [];
+    const kodlar = Array.isArray(b.kodlar) ? b.kodlar.slice(0, 10) : [];
     let foto = null;
     if (b.foto_id) {
       const f = await c.fdb.get('SELECT id, sahip_id, tip FROM files WHERE id = $1', [String(b.foto_id)]);
@@ -930,6 +957,8 @@ export const rotalar = [
       foto = f.id;
     }
     await sinirla(c, `grup:${u.id}`, 10, 60 * DAKIKA, 'Çok fazla grup kurdun, biraz bekle');
+    if (kodlar.length) await sinirla(c, `arkistek:${u.id}`, 20, 60 * DAKIKA, 'Çok fazla deneme yaptın, biraz bekle');
+    const kodluIds = await kodlarCoz(c, kodlar); // grup kurulmadan önce kodları doğrula
     const id = yeniId();
     const t = simdi();
     await c.db.batch([
@@ -938,7 +967,7 @@ export const rotalar = [
       { sql: "INSERT INTO messages (chat_id, gonderen_id, tip, metin, olusturma, guncelleme) VALUES ($1, NULL, 'sistem', $2, $3, $3)", params: [id, `${u.ad} grubu kurdu`, t] },
     ]);
     const s = { id, tip: 'grup', rol: 'baskan' };
-    const sonuc = await uyeEkleVeyaDavet(c, s, uyeler, t);
+    const sonuc = await uyeEkleVeyaDavet(c, s, uyeler, t, kodluIds);
     return { id, ...sonuc };
   }],
 
@@ -1033,8 +1062,10 @@ export const rotalar = [
     if (s.tip !== 'grup' || !yonetici(s)) throw hata(403, 'Üye eklemeyi başkan ve yardımcılar yapar');
     const b = await c.body();
     const ids = Array.isArray(b.user_ids) ? b.user_ids.slice(0, 50) : [];
-    if (!ids.length) throw hata(400, 'Kimseyi seçmedin');
-    return uyeEkleVeyaDavet(c, s, ids, simdi());
+    const kodlar = Array.isArray(b.kodlar) ? b.kodlar.slice(0, 10) : [];
+    if (!ids.length && !kodlar.length) throw hata(400, 'Kimseyi seçmedin');
+    if (kodlar.length) await sinirla(c, `arkistek:${c.user.id}`, 20, 60 * DAKIKA, 'Çok fazla deneme yaptın, biraz bekle');
+    return uyeEkleVeyaDavet(c, s, ids, simdi(), await kodlarCoz(c, kodlar));
   }],
 
   ['DELETE', '/api/sohbetler/:id/uyeler/:userId', async (c) => {
@@ -1167,15 +1198,33 @@ export const rotalar = [
     };
   }],
 
+  ['POST', '/api/ben/kod-yenile', async (c) => {
+    const u = girisGerekli(c);
+    await sinirla(c, `kodyenile:${u.id}`, 5, 60 * DAKIKA, 'Kodunu çok sık yeniledin, biraz bekle');
+    const kod = await benzersizKod(c.db);
+    await c.db.run('UPDATE users SET arkadas_kodu = $1 WHERE id = $2', [kod, u.id]);
+    return { arkadas_kodu: kod };
+  }],
+
   ['POST', '/api/arkadaslar/istek', async (c) => {
     const u = girisGerekli(c);
     await sinirla(c, `arkistek:${u.id}`, 20, 60 * DAKIKA, 'Çok fazla deneme yaptın, biraz bekle');
     const b = await c.body();
-    let kod = String(b.kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (kod.length !== 6) throw hata(400, 'Arkadaş kodu 6 karakter (örn. ABC-123)');
-    kod = `${kod.slice(0, 3)}-${kod.slice(3)}`;
-    const h = await c.db.get('SELECT id, ad FROM users WHERE arkadas_kodu = $1 AND askida = 0', [kod]);
-    if (!h || (await engelVar(c.db, u.id, h.id))) throw hata(404, 'Bu kodla kimse bulunamadı');
+    let h;
+    if (b.user_id) {
+      // Aynı gruptakiler birbirine kod girmeden istek atabilir
+      h = await c.db.get(
+        `SELECT u.id, u.ad FROM users u WHERE u.id = $1 AND u.askida = 0 AND EXISTS (
+           SELECT 1 FROM chat_members a JOIN chat_members b ON b.chat_id = a.chat_id JOIN chats ch ON ch.id = a.chat_id
+           WHERE a.user_id = $2 AND b.user_id = u.id AND ch.tip = 'grup')`,
+        [String(b.user_id), u.id],
+      );
+      if (!h || (await engelVar(c.db, u.id, h.id))) throw hata(404, 'Bu kişiye istek gönderilemiyor');
+    } else {
+      const kod = kodNormal(b.kod);
+      h = await c.db.get('SELECT id, ad FROM users WHERE arkadas_kodu = $1 AND askida = 0', [kod]);
+      if (!h || (await engelVar(c.db, u.id, h.id))) throw hata(404, 'Bu kodla kimse bulunamadı');
+    }
     if (h.id === u.id) throw hata(400, 'Bu senin kendi kodun 🙂');
     if (await arkadasMi(c.db, u.id, h.id)) throw hata(400, `${h.ad} zaten arkadaşın`);
     const t = simdi();
@@ -1440,6 +1489,28 @@ export async function sohbetTemizligi(env, now) {
     n += ids.length;
   }
   rapor.kaybolan_mesaj = n;
+
+  // 1b) 30 günü dolan anketler: soru, seçenekler ve oylar kalıcı silinir, sohbette "Anket sona erdi" kalır
+  let a = 0;
+  for (;;) {
+    const rows = await db.all(
+      `SELECT p.message_id AS id, m.chat_id FROM polls p JOIN messages m ON m.id = p.message_id
+        WHERE p.bitis < $1 AND (m.sikayetli = 0 OR p.bitis < $2) LIMIT 80`,
+      [now, now - 30 * GUN],
+    );
+    if (!rows.length) break;
+    const ids = rows.map((r) => r.id);
+    const sohbetler = [...new Set(rows.map((r) => r.chat_id))];
+    await db.batch([
+      { sql: `DELETE FROM poll_votes WHERE message_id IN (${ph(ids.length)})`, params: ids },
+      { sql: `DELETE FROM polls WHERE message_id IN (${ph(ids.length)})`, params: ids },
+      { sql: `UPDATE messages SET metin = NULL, temizlendi = 1, guncelleme = $1 WHERE id IN (${ph(ids.length, 2)})`, params: [now, ...ids] },
+      { sql: `UPDATE chats SET guncelleme = $1 WHERE id IN (${ph(sohbetler.length, 2)})`, params: [now, ...sohbetler] },
+      { sql: "UPDATE sayac SET deger = $1 WHERE ad = 'degisim' AND deger < $1", params: [now] },
+    ]);
+    a += ids.length;
+  }
+  rapor.biten_anket = a;
 
   // 2) Herkesten silinen mesajların içeriği: admin 1 gün görür, şikayetliyse 30 gün; sonra kalıcı olarak temizlenir
   let s = 0;

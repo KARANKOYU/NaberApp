@@ -120,7 +120,7 @@ export default async function (el, { param }) {
 
   function anketHtml(m) {
     const a = m.anket;
-    if (!a) return '';
+    if (!a) return `<div class="anket-bitti">${ikon('grafik', 18)} Anket sona erdi</div>`;
     const toplamKisi = new Set(a.oylar.map((o) => o.u)).size;
     const benim = new Set(a.oylar.filter((o) => o.u === ben.id).map((o) => o.i));
     const bitti = a.bitis && a.bitis < Date.now();
@@ -198,7 +198,7 @@ export default async function (el, { param }) {
       ${!benim && grupMu ? `<span class="mesaj-avatar">${ilk ? avatar(kisi || { ad: '?' }) : ''}</span>` : ''}
       <div class="mesaj-govde">
         ${!benim && grupMu && ilk ? `<span class="gonderen"${stil}>${e(kisi ? kisi.ad : 'Silinmiş hesap')}</span>` : ''}
-        <div class="balon2 ${m.silindi ? 'silik' : ''} ${m.tip === 'anket' ? 'genis' : ''}">${yanitHtml}${icerikHtml(m)}${alt}</div>
+        <div class="balon2 ${m.silindi ? 'silik' : ''} ${m.tip === 'anket' && m.anket ? 'genis' : ''}">${yanitHtml}${icerikHtml(m)}${alt}</div>
         ${tepkiHtml}
         ${m.durum === 'hata' ? `<span class="gonderim-hata">${e(m.hata || 'Gönderilemedi')} · <button data-tekrar>Tekrar dene</button> · <button data-vazgec>Sil</button></span>` : ''}
       </div>
@@ -603,7 +603,7 @@ export default async function (el, { param }) {
       duzenlenebilir && ['duzenle', 'Düzenle', ikon('kalem', 18)],
       sabitlenebilir && ['sabitle', sabitMi ? 'Sabitlemeyi kaldır' : 'Sabitle', '📌', !p.sabitleme],
       m.tip === 'gif' && !m.silindi && durum.ozellikler?.gif && ['gifkaydet', "GIF'i kaydet", ikon('yildiz', 18)],
-      m.tip === 'anket' && ['oylar', 'Oyları gör', ikon('grafik', 18)],
+      m.tip === 'anket' && m.anket && ['oylar', 'Oyları gör', ikon('grafik', 18)],
       ['bendensil', 'Benden sil', ikon('cop', 18)],
       herkestenSilebilir && ['herkessil', 'Herkesten sil', ikon('cop', 18)],
       !benim && !m.silindi && ['sikayet', 'Şikayet et', ikon('bayrak', 18)],

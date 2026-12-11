@@ -7,6 +7,15 @@ import {
 import { listeYenile, baslat } from '../naber/senkron.js';
 
 // Arkadaş listesinden çoklu seçim (modal). Seçilen id'leri döndürür.
+// "ABC-123, def456" → ['ABC-123', 'DEF-456']
+export function kodlariAyir(v) {
+  return [...new Set(String(v || '').toUpperCase().split(/[\s,;]+/).map((k) => k.replace(/[^A-Z0-9]/g, ''))
+    .filter((k) => k.length === 6).map((k) => `${k.slice(0, 3)}-${k.slice(3)}`))];
+}
+const kodAlaniHtml = `<label class="alan"><span>Arkadaşın değilse kodla ekle</span>
+  <input class="girdi" data-kodlar placeholder="ABC-123, DEF-456" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`;
+
+// Arkadaşlardan seç veya kodla ekle → { ids, kodlar } (vazgeçilirse null)
 export async function arkadasSecici({ haric = new Set(), baslik = 'Kişi seç' } = {}) {
   const r = await api('/api/arkadaslar');
   const adaylar = r.arkadaslar.filter((a) => !haric.has(a.id));
@@ -19,22 +28,29 @@ export async function arkadasSecici({ haric = new Set(), baslik = 'Kişi seç' }
         ${adaylar.map((a) => `<label class="sohbet-satir secilebilir" data-ad="${e(`${a.ad} ${a.soyad} ${a.kullanici_adi}`.toLocaleLowerCase('tr'))}">
           ${avatar(a)}<span class="metinler"><span class="ust"><b>${e(a.ad)} ${e(a.soyad || '')}</b>${rozet(a.plan)}</span><span class="alt soluk">@${e(a.kullanici_adi)}</span></span>
           <input type="checkbox" value="${e(a.id)}" class="secim-kutu"></label>`).join('')}
-      </div>
-      <p class="soluk kucuk-yazi" style="margin:0">"Beni gruba kim ekleyebilir: Hiç kimse" seçen kişilere davet gider.</p>
-      <button class="btn tam" data-tamam disabled>Seç</button>` : '<p class="soluk">Eklenecek arkadaşın yok. Önce NaberApp &gt; Arkadaşlar\'dan kodla arkadaş ekle.</p><button class="btn tam ikincil" data-kapat>Kapat</button>'}`);
+      </div>` : '<p class="soluk" style="margin:0">Eklenecek arkadaşın yok; kodla ekleyebilirsin.</p>'}
+      ${kodAlaniHtml}
+      <p class="soluk kucuk-yazi" style="margin:0">Kodla eklenen ve arkadaşın olmayan kişilere, bir de "Beni gruba kim ekleyebilir: Hiç kimse" seçenlere davet gider.</p>
+      <button class="btn tam" data-tamam disabled>Seç</button>`);
     let sonuc = null;
     const btn = m.el.querySelector('[data-tamam]');
+    const kodGirdi = m.el.querySelector('[data-kodlar]');
+    const guncelle = () => {
+      const n = secili.size + kodlariAyir(kodGirdi.value).length;
+      btn.disabled = !n;
+      btn.textContent = n ? `${n} kişi ekle` : 'Seç';
+    };
     m.el.addEventListener('change', (ev) => {
       if (!ev.target.matches('.secim-kutu')) return;
       if (ev.target.checked) secili.add(ev.target.value); else secili.delete(ev.target.value);
-      btn.disabled = !secili.size;
-      btn.textContent = secili.size ? `${secili.size} kişi seç` : 'Seç';
+      guncelle();
     });
+    kodGirdi.addEventListener('input', guncelle);
     m.el.querySelector('[data-ara]')?.addEventListener('input', (ev) => {
       const q = ev.target.value.trim().toLocaleLowerCase('tr');
       m.el.querySelectorAll('[data-liste] > label').forEach((l) => l.classList.toggle('gizli', !!q && !l.dataset.ad.includes(q)));
     });
-    btn?.addEventListener('click', () => { sonuc = [...secili]; m.kapat(); });
+    btn.addEventListener('click', () => { sonuc = { ids: [...secili], kodlar: kodlariAyir(kodGirdi.value) }; m.kapat(); });
     m.el.addEventListener('close', () => coz(sonuc));
   });
 }
@@ -63,9 +79,10 @@ export default async function (el) {
         ${r.arkadaslar.length ? `<label class="arama">${ikon('ara', 18)}<input type="search" placeholder="Arkadaş ara" data-ara aria-label="Ara"></label>
         ${r.arkadaslar.map((a) => `<label class="sohbet-satir secilebilir" data-kisi="${e(`${a.ad} ${a.soyad} ${a.kullanici_adi}`.toLocaleLowerCase('tr'))}">
           ${avatar(a)}<span class="metinler"><span class="ust"><b>${e(a.ad)} ${e(a.soyad || '')}</b>${rozet(a.plan)}</span><span class="alt soluk">@${e(a.kullanici_adi)}</span></span>
-          <input type="checkbox" value="${e(a.id)}" class="secim-kutu"></label>`).join('')}` : '<p class="soluk">Henüz arkadaşın yok. Grubu kendin kurup sonra üye ekleyebilirsin.</p>'}
+          <input type="checkbox" value="${e(a.id)}" class="secim-kutu"></label>`).join('')}` : '<p class="soluk">Henüz arkadaşın yok. Aşağıya kod yazarak ekleyebilir ya da grubu kurup sonra üye ekleyebilirsin.</p>'}
       </div>
-      <p class="soluk kucuk-yazi" style="margin:0">"Beni gruba kim ekleyebilir: Hiç kimse" seçen kişilere davet gider; kabul edince gruba katılırlar.</p>
+      ${kodAlaniHtml}
+      <p class="soluk kucuk-yazi" style="margin:0">Kodla eklenen ve arkadaşın olmayan kişilere, bir de "Beni gruba kim ekleyebilir: Hiç kimse" seçenlere davet gider; kabul edince gruba katılırlar.</p>
       <button class="btn tam" data-olustur>${ikon('grup', 20)} Grubu kur</button>
     </div>`;
 
@@ -96,7 +113,7 @@ export default async function (el) {
     try {
       let foto_id = null;
       if (fotoBlob) foto_id = (await api('/api/dosya?tip=grup', { method: 'POST', ham: fotoBlob })).id;
-      const g = await api('/api/gruplar', { method: 'POST', body: { ad, uyeler: [...secili], foto_id } });
+      const g = await api('/api/gruplar', { method: 'POST', body: { ad, uyeler: [...secili], kodlar: kodlariAyir(el.querySelector('[data-kodlar]').value), foto_id } });
       if (g.davet) toast(`${g.davet} kişiye davet gönderildi`);
       await listeYenile().catch(() => {});
       window.git(`/naberapp/s/${g.id}`, { degistir: true });

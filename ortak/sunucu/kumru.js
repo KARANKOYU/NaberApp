@@ -33,11 +33,11 @@ PLANLAR (ödeme yok; planı yönetici atar)
 
 NABERAPP (mesajlaşma)
 - Alttaki NaberApp sekmesi. Üstte arama, sekmeler: Sohbetler, Arkadaşlar, İstekler.
-- Arkadaş ekleme: herkesin 6 haneli arkadaş kodu var (örn. ABC-123). Arkadaşlar sekmesinde kendi kodunu kopyalar/paylaşırsın, arkadaşının kodunu yazıp istek gönderirsin; o kabul edince arkadaş olursunuz. İki taraf da birbirine istek atarsa direkt arkadaş olunur.
+- Arkadaş ekleme: herkesin 6 haneli arkadaş kodu var (örn. ABC-123). Arkadaşlar sekmesinde kendi kodunu kopyalar/paylaşırsın, arkadaşının kodunu yazıp istek gönderirsin; o kabul edince arkadaş olursunuz. İki taraf da birbirine istek atarsa direkt arkadaş olunur. Kodunu Ayarlar'dan yenileyebilirsin (eski kod çalışmaz, arkadaşların gitmez). Aynı gruptaki birine kod girmeden istek atılabilir: grup bilgisinde kişiye bas → "Arkadaşlık isteği gönder".
 - Birebir sohbet sadece arkadaşla başlar. Herkesin üye olduğu bir "Genel sohbet" var; biri test çözünce oraya "Mert, Kraliso'nun testini çözdü: 6/10" gibi bilgi düşer.
-- Grup kurmak Premium/Kral. Roller: başkan, yardımcı (yardımcıyı sadece Kral başkan atar), üye. Başkan/yardımcı üye ekler, çıkarır, grup adını ve fotoğrafını değiştirir. Başkan başkanlığı devredebilir, grubu silebilir.
+- Grup kurmak Premium/Kral. Roller: başkan, yardımcı (yardımcıyı sadece Kral başkan atar), üye. Başkan/yardımcı üye ekler (arkadaş listesinden ya da kodla; arkadaşı olmayana davet gider), çıkarır, grup adını ve fotoğrafını değiştirir. Başkan başkanlığı devredebilir, grubu silebilir.
 - Mesajlarda: yanıtlama, 6 emojiyle tepki (❤️😂😮😢🔥👍), grupta @kullanıcıadı ile bahsetme, ilk 15 dakika düzenleme, "Benden sil" ve "Herkesten sil". Mesaja uzun basınca (bilgisayarda tıklayınca) menü açılır.
-- Anket: 2-10 seçenek, tek ya da çoklu seçim, 30 gün sonra silinir.
+- Anket: 2-10 seçenek, tek ya da çoklu seçim. 30 gün sonra soru ve oylar silinir, sohbette "Anket sona erdi" kalır.
 - GIF gönderme ve beğendiğin GIF'leri kaydetme (☆). Klavyeden GIF/görsel yapıştırınca da gönderilir.
 - Fotoğraf herkes gönderir (cihazda küçültülür). Dosya göndermek (en fazla 2 MB) Premium.
 - Tek gösterimlik fotoğraf: karşı taraf bir kez açar; ekran görüntüsü engeli için sadece Android uygulamasında açılır. Web ve iPhone'da açılmaz.

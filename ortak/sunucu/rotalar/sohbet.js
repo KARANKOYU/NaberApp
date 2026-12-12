@@ -697,7 +697,7 @@ async function kumruCevapla(c, s, tetik, u) {
   const yer = s.tip === 'grup' ? `"${s.ad}" grubunda` : s.tip === GENEL ? 'Genel sohbette' : s.tip === 'kendime' ? `${u.ad}'in kendine notlar sohbetinde` : 'birebir bir sohbette';
   const mesajlar = [{
     role: 'system',
-    content: `${kumruSistem(u)}\n\nŞu an NaberApp'te ${yer} biri seni "@kumru" diye çağırdı (çağıran: ${u.ad}). Sohbetin son mesajları aşağıda. Sadece çağrıya cevap ver: kısa (en fazla 5 cümle), esprili, sohbetin havasına uygun. Mesajın başına isim ya da "Kumru:" yazma.`,
+    content: `${kumruSistem(u, { soru: tetik.metin })}\n\nŞu an NaberApp'te ${yer} biri seni "@kumru" diye çağırdı (çağıran: ${u.ad}). Sohbetin son mesajları aşağıda. Sadece çağrıya cevap ver: kısa (en fazla 5 cümle), esprili, sohbetin havasına uygun. Mesajın başına isim ya da "Kumru:" yazma.`,
   }];
   for (const r of rows.reverse()) {
     if (r.tip === 'kumru') mesajlar.push({ role: 'assistant', content: String(r.metin || '').slice(0, 1000) });

@@ -418,7 +418,7 @@ details.kart[open] > summary::after { transform: rotate(-90deg); }
 .kumru-sayfa { background: var(--duvar) var(--desen); }
 .balonlar { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .balon {
-  max-width: 85%; padding: 7px 10px 8px; border-radius: 8px; font-size: 15.5px; white-space: pre-wrap; word-wrap: break-word;
+  max-width: min(85%, 560px); padding: 7px 10px 8px; border-radius: 8px; font-size: var(--mesaj-yazi); white-space: pre-wrap; word-wrap: break-word;
   box-shadow: var(--balon-golge);
 }
 .balon.ben { align-self: flex-end; background: var(--giden); color: var(--giden-yazi); border-top-right-radius: 0; }
@@ -627,12 +627,12 @@ body.sohbet-acik #app { padding-bottom: 0; }
 .mesaj.giden { justify-content: flex-end; }
 .mesaj-avatar { width: 28px; flex: none; }
 .mesaj-avatar .avatar { width: 28px; height: 28px; border-radius: 14px; font-size: 11px; }
-.mesaj-govde { display: flex; flex-direction: column; gap: 2px; max-width: min(80%, 420px); min-width: 0; }
+.mesaj-govde { display: flex; flex-direction: column; gap: 2px; max-width: min(80%, 560px); min-width: 0; }
 .mesaj.giden .mesaj-govde { align-items: flex-end; }
 .gonderen { font-size: 13px; font-weight: 600; color: var(--vurgu-metin); }
 .balon2 .gonderen { display: block; margin-bottom: 1px; }
 .balon2 {
-  position: relative; background: var(--gelen); color: var(--yazi); border-radius: 8px; padding: 6px 8px 8px 9px; font-size: 15.5px;
+  position: relative; background: var(--gelen); color: var(--yazi); border-radius: 8px; padding: 6px 8px 8px 9px; font-size: var(--mesaj-yazi);
   display: flex; flex-direction: column; gap: 4px; min-width: 70px; max-width: 100%; word-wrap: break-word; overflow-wrap: anywhere;
   box-shadow: var(--balon-golge);
 }
@@ -855,6 +855,9 @@ input.anahtar:checked::after { transform: translateX(20px); background: var(--vu
 .eylem-kart .girdi, .eylem-kart .secim { min-height: 40px; font-size: 15px; }
 .eylem-kart.tamam { flex-direction: row; align-items: center; gap: 8px; color: var(--vurgu-metin); font-weight: 500; }
 .eylem-kart.tamam a { margin-left: auto; color: var(--okundu); font-weight: 600; }
+.eylem-kart.tamam svg, .eylem-kart.iptal svg { flex: none; }
+.eylem-kart.iptal { flex-direction: row; align-items: flex-start; gap: 8px; }
+.eylem-kart.iptal svg { margin-top: 2px; }
 .eylem-kart.iptal { color: var(--soluk); }
 
 /* ---------- Tarihli mesajlar çubuğu ---------- */
@@ -865,3 +868,16 @@ input.anahtar:checked::after { transform: translateX(20px); background: var(--vu
 .mesaj-metin.md { white-space: normal; }
 .planli-oge .metinler { display: flex; flex-direction: column; min-width: 0; }
 .planli-oge .metinler > span { color: var(--soluk); font-size: 14px; }
+
+/* ---------- Yazı boyutu ---------- */
+:root { --mesaj-yazi: 15.5px; }
+[data-yazi='kucuk'] { --mesaj-yazi: 14px; }
+[data-yazi='buyuk'] { --mesaj-yazi: 18px; }
+.yazma-girdi { font-size: max(16px, var(--mesaj-yazi)); }
+.yazi-onizleme { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--duvar) var(--desen); }
+.karakter-sayac { align-self: center; font-size: 12px; color: var(--soluk); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.karakter-sayac.az { color: var(--kirmizi); font-weight: 600; }
+.devami { border: 0; background: none; padding: 0; color: var(--okundu); font: inherit; font-weight: 600; cursor: pointer; }
+.soru-kart > b { font-weight: 600; }
+.soru-secenekler { display: flex; flex-wrap: wrap; gap: 6px; }
+.soru-secenekler .btn { flex: 1 1 auto; min-height: 40px; padding: 6px 12px; }

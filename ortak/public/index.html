@@ -13,6 +13,7 @@
   try {
     var tema = localStorage.getItem('tema') || 'koyu';
     document.documentElement.dataset.tema = tema;
+    document.documentElement.dataset.yazi = localStorage.getItem('yazi-boyutu') || 'orta';
     if (tema === 'acik') document.querySelector('meta[name=theme-color]').setAttribute('content', '#ffffff');
   } catch (e) {}
 </script>

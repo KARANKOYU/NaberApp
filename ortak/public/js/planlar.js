@@ -72,7 +72,7 @@ export const SINIRLAR = {
   isim: 30,
   soru: 200,
   sik: 100,
-  mesaj: 500,
+  mesaj: 4000,
   baslik: 60,
   dosyaBayt: 1990000, // "2 MB" (D1 satır sınırı 2.000.000 bayt; birkaç KB üst bilgi payı)
   testGun: 30,

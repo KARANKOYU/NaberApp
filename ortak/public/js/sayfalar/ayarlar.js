@@ -1,5 +1,7 @@
 import { api } from '../api.js';
-import { e, ikon, toast, avatar, rozet, okIkon, onay, boyutYaz, kopyala } from '../ui.js';
+import {
+  e, ikon, toast, avatar, rozet, okIkon, onay, boyutYaz, kopyala, temaUygula, YAZI_BOYUTLARI, yaziBoyutuAl, yaziBoyutuUygula,
+} from '../ui.js';
 import { durum } from '../durum.js';
 import { git, oturumYenile } from '../app.js';
 import { durdur } from '../naber/senkron.js';
@@ -53,10 +55,15 @@ export default async function ayarlar(el) {
 
     <section class="yigin">
       <h2 style="margin:0;font-size:18px">Görünüm</h2>
-      <div class="segment" role="group" aria-label="Tema">
+      <div class="segment" role="group" aria-label="Tema" id="tema-sec">
         <button aria-pressed="${tema === 'koyu'}" data-tema="koyu">${ikon('ay', 18)} Karanlık</button>
         <button aria-pressed="${tema === 'acik'}" data-tema="acik">${ikon('gunes', 18)} Açık</button>
       </div>
+      <span class="soluk kucuk-yazi">Mesaj yazı boyutu</span>
+      <div class="segment" role="group" aria-label="Mesaj yazı boyutu" id="yazi-sec">
+        ${Object.entries(YAZI_BOYUTLARI).map(([k, ad]) => `<button aria-pressed="${yaziBoyutuAl() === k}" data-yazi="${k}">${ad}</button>`).join('')}
+      </div>
+      <div class="yazi-onizleme"><div class="balon o">Naber? Yazılar bu boyutta görünecek.</div><div class="balon ben">İyi, sen? 👍</div></div>
     </section>
 
     <section class="yigin">
@@ -124,13 +131,17 @@ export default async function ayarlar(el) {
       toast('Şifre değişti. Diğer cihazlardan çıkış yapıldı.');
     } catch (err) { toast(err.message); }
   };
-  el.querySelector('.segment').onclick = (ev) => {
+  el.querySelector('#tema-sec').onclick = (ev) => {
     const b = ev.target.closest('[data-tema]');
     if (!b) return;
-    document.documentElement.dataset.tema = b.dataset.tema;
-    localStorage.setItem('tema', b.dataset.tema);
-    el.querySelectorAll('[data-tema]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', b.dataset.tema === 'acik' ? '#F4F5F7' : '#0F1115');
+    temaUygula(b.dataset.tema);
+    el.querySelectorAll('[data-tema]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  el.querySelector('#yazi-sec').onclick = (ev) => {
+    const b = ev.target.closest('[data-yazi]');
+    if (!b) return;
+    yaziBoyutuUygula(b.dataset.yazi);
+    el.querySelectorAll('[data-yazi]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   };
   el.querySelector('#arkadas-kodu').onclick = async (ev) => {
     if (ev.target.closest('[data-kod-kopyala]')) return kopyala(durum.ben.arkadas_kodu, 'Kod kopyalandı');

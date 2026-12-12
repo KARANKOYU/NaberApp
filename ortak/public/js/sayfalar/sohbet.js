@@ -171,9 +171,15 @@ export default async function (el, { param }) {
     </div>`;
   }
 
+  const UZUN_MESAJ = 900;
+  const KISA_HAL = 700;
+  const acikMesajlar = new Set();
   function icerikHtml(m) {
     if (m.silindi) return `<span class="mesaj-metin silindi">${ikon('kapat', 14)} Bu mesaj silindi</span>`;
-    const yazi = m.metin ? `<div class="mesaj-metin">${metinHtml(m.metin, { kullanicilar: s.tip === 'birebir' ? new Set() : kullaniciAdlari(), benKadi: ben.kullanici_adi })}</div>` : '';
+    // Uzun mesaj WhatsApp'taki gibi kısaltılır; "Devamını oku" ile açılır
+    const uzun = m.metin && m.metin.length > UZUN_MESAJ && !acikMesajlar.has(m.id);
+    const gosterilen = uzun ? `${m.metin.slice(0, KISA_HAL).replace(/\s+\S*$/, '')}…` : m.metin;
+    const yazi = m.metin ? `<div class="mesaj-metin">${metinHtml(gosterilen, { kullanicilar: s.tip === 'birebir' ? new Set() : kullaniciAdlari(), benKadi: ben.kullanici_adi })}${uzun ? ` <button class="devami" data-devami="${m.id}">Devamını oku</button>` : ''}</div>` : '';
     switch (m.tip) {
       case 'metin': return yazi;
       case 'gif':
@@ -371,6 +377,7 @@ export default async function (el, { param }) {
           <textarea class="yazma-girdi" rows="1" maxlength="${SINIRLAR.mesaj}" placeholder="Mesaj" aria-label="Mesaj" data-girdi enterkeyhint="${dokunmatik ? 'enter' : 'send'}"></textarea>
           <button class="yazma-ikon" type="button" data-ekler aria-label="Ekle: fotoğraf, dosya, anket${durum.ozellikler?.gif ? ', GIF' : ''}" title="Ekle">${ikon('atac', 22)}</button>
           <button class="yazma-ikon" type="button" data-cip="kamera" aria-label="Fotoğraf çek" title="Kamera">${ikon('kamera', 22)}</button>
+          <span class="karakter-sayac gizli" data-sayac aria-live="polite" title="Kalan karakter"></span>
         </div>
         <button class="gonder-btn" type="submit" aria-label="Gönder" data-gonder>${ikon('gonder', 22)}</button>
         ${kayitVar ? `<button class="gonder-btn mikrofon-btn" type="button" aria-label="Sesli mesaj: basılı tut, konuş, bırak" data-mikrofon>${ikon('mikrofon', 24)}</button>` : ''}
@@ -389,7 +396,16 @@ export default async function (el, { param }) {
     const taslak = sessionStorage.getItem(`taslak:${chatId}`);
     if (taslak) ta.value = taslak;
     boyutla(ta);
+    const sayac = yazmaEl.querySelector('[data-sayac]');
+    const sayacCiz = () => {
+      const kalan = SINIRLAR.mesaj - ta.value.length;
+      sayac.textContent = kalan;
+      sayac.classList.toggle('gizli', kalan > 300);
+      sayac.classList.toggle('az', kalan <= 50);
+    };
+    sayacCiz();
     ta.addEventListener('input', () => {
+      sayacCiz();
       boyutla(ta);
       sessionStorage.setItem(`taslak:${chatId}`, ta.value);
       bahisKontrol(ta);
@@ -1285,6 +1301,16 @@ export default async function (el, { param }) {
     if (!k) return null;
     return mesajlar.find((m) => String(m.id) === k) || null;
   };
+
+  // "Devamını oku": mesaj menüsü açılmadan önce yakala
+  liste.addEventListener('click', (ev) => {
+    const dv = ev.target.closest('[data-devami]');
+    if (!dv || secimModu) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    acikMesajlar.add(Number(dv.dataset.devami));
+    ciz();
+  }, true);
 
   el.addEventListener('click', async (ev) => {
     const t = ev.target;

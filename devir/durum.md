@@ -10,6 +10,8 @@
 | 001 (`iletisim/001`): sesli mesaj, yazıya çevirme, Kumru sesli sohbet, uzun basma/sağ tık menüsü, Seç, sohbet listesi menüsü, plan bazlı günlük haklar | ✓ | ✓ | 5e138ce, 531ca3f |
 | Arayüz yenileme (Enes'in isteği, `iletisim/004`): WhatsApp görünümü, açılış Sohbetler, üst çubukta tema + ⋮ menüsü, girişteki bilgilendirme penceresi kaldırıldı, Testler sekmesi, test editörü ‹ › ile tek tek, resimli şık (yazısız olabilir), kategorili hazır sorular (migration 006/0006), Kumru modelleri güncellendi | ✓ | migration yazıldı, **8788'de denenmedi** | bu commit |
 
+| Kumru araçları ve mesaj ayarları (Enes'in isteği, `iletisim/005`): tarihli mesaj (Kumru + ataç), Kumru'ya fotoğraf, markdown, WhatsApp biçimleri, onay kartlı araçlar (tema/yazı boyutu, sayfa, sessize alma, alarm, telefon ayarı, seçenekli soru), yazı boyutu ayarı, mesaj sınırı 4000 + sayaç + "Devamını oku", kılavuz bölümleri, model sırası | ✓ | **8788'de denenmedi** (migration yok) | 21414ec, bu commit |
+
 - Bütün testler iki versiyonda da geçti (bkz. [`calistirma-test.md`](calistirma-test.md)).
 - `iletisim/002-code-rapor.md` 001'in raporu.
 
@@ -103,6 +105,10 @@ Tam tanım: [`ilk-istek.md`](ilk-istek.md), "WhatsApp Çıkartma Yapıcı" ve "A
   - Uygulama açılışta sunucudan son sürümü sorar (ör. `GET /api/uygulama/surum` → `{surum_kodu, surum, apk_url, zorunlu}`). Yüklü `versionCode` küçükse "Güncelle" penceresi çıkar.
   - "Güncelle": APK uygulama içinde indirilir, Android kurulum ekranı açılır (`REQUEST_INSTALL_PACKAGES`, FileProvider). Android, kurulum onayını kullanıcıya sordurur; bu atlanamaz.
   - Sürüm bilgisi GitHub Actions derlemesinden gelir; APK imzası her sürümde aynı anahtar olmalı (yoksa üstüne kurulmaz). İmza anahtarı repo sırrı olur, koda yazılmaz.
+- **Kumru köprüsü `NaberYerel` (Capacitor eklentisi):** Kumru'nun alarm ve telefon ayarı kartları bunu bekliyor; yoksa tarayıcı yolu (`.ics`, "sadece Android") çalışır. Sözleşme `mimari.md` → Yapay zeka.
+  - `alarmKur({saat, dakika, etiket})`: `AlarmClock.ACTION_SET_ALARM` (izin: `com.android.alarm.permission.SET_ALARM`). Kart sadece 24 saat içindeki alarmlar için çağırır.
+  - `takvimEkle({baslangic, baslik})`: `Intent.ACTION_INSERT` + `CalendarContract.Events`.
+  - `ayarAc({ayar})`: `Settings.ACTION_WIFI_SETTINGS`, `ACTION_BLUETOOTH_SETTINGS`, `ACTION_SOUND_SETTINGS`, `ACTION_DISPLAY_SETTINGS`, `ACTION_APP_NOTIFICATION_SETTINGS`, `ACTION_LOCATION_SOURCE_SETTINGS`, `ACTION_BATTERY_SAVER_SETTINGS`, `ACTION_DATA_ROAMING_SETTINGS`, `ACTION_APPLICATION_DETAILS_SETTINGS`, `ACTION_SETTINGS`.
 - `.gitignore`'da android derleme klasörleri zaten var.
 
 ## Riskler ve denenmemiş şeyler

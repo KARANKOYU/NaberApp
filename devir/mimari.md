@@ -137,8 +137,17 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
 
 ## Yapay zeka (Kumru v2 AI)
 
-- **`rotalar/ai.js` → `llm()`:** önce Groq (OpenAI uyumlu, `GROQ_MODEL`, varsayılan `openai/gpt-oss-120b`), hata olursa Gemini (`GEMINI_MODEL`, varsayılan `gemini-flash-latest`).
+- **`rotalar/ai.js` → `llmIstek()` / `llm()`:** OpenAI uyumlu uçlar; hata ya da 429 olursa sıradaki servise geçer.
+  - Sıra (yazı): `GROQ_MODEL` (gpt-oss-120b) → `GROQ_YEDEK_MODEL` (gpt-oss-20b) → Gemini (`GEMINI_MODEL`, flash-lite) → `GROQ_GORSEL_MODEL` (qwen3.8-27b). Groq ücretsizde her modelin ayrı 8000 token/dk sınırı var.
+  - Araçlar sadece gpt-oss modellerine verilir. Gemini bazen aracı çağırmadan "yapıyorum" diyor, qwen aracı düz yazı olarak döküyor. Araçsız servislerde sistem metnine `ARACSIZ_NOT` eklenir ("şu an yapamıyorum de").
+  - Fotoğraf son mesajdaysa `gorsel:true` (qwen → Gemini, araç yok). Daha önceki bir mesajdaysa `gorsel:'arac'`: araçlı modellere fotoğrafsız gider (`ESKI_FOTO_NOT`), araçsız yedeklere fotoğraflı.
+  - Model aracı çağırmadan iş yapıyormuş gibi konuşursa (`SAHTE_EYLEM`) sıradaki araçlı modele bir kez daha sorulur.
   - Anahtar yoksa özellik gizlenir: `ozellikler(env).kumru` false olur.
+- **Kılavuz (`kumru.js`):** `UYGULAMA_BILGISI` boş satırlarla bölümlere ayrılır (hesap, test, plan, sohbet, mesaj, gizlilik, kumru, cikartma). `kumruSistem(u, { soru })` her istekte giriş + kısa özellik listesi + `bolumSec(soru)`'nun seçtiği bölümleri koyar. Soru yoksa (öneri, yorum, özet) bölüm gitmez. Bütün kılavuz ~4600 token tutuyordu; şimdi sohbet ~1600, uygulama sorusu ~2000-2900.
+  - Yeni bölüm başlığı eklenirse `BOLUM_ADI`'na ve `ANAHTARLAR`'a da ekle; bilinmeyen başlık açılışta hata verir.
+- **Araçlar (`ARACLAR`, hepsi onay kartı):** `mesaj_zamanla`, `uygulama_ayari` (tema/yazı boyutu), `sayfa_ac` (`SAYFALAR`), `sessize_al`, `alarm_kur`, `telefon_ayari_ac` (`TELEFON_AYARLARI`), `soru_sor` (2-4 düğmeli soru). `eylemler()` çağrıları kartlara çevirir, geçersizleri atar. Cevap `{ cevap, eylemler: [...] }`.
+  - İstemci (`sayfalar/kumru.js`): kartlar `eylemKart()`; onaylanınca tarayıcıda yapılır (tema, yazı boyutu, sayfa, `PUT .../sessiz`, `POST .../mesajlar` + `zaman`). Alarm tarayıcıda `.ics` indirir. Geçmiş gönderilirken kartlar `eylemOzeti()` ile kısa cümle olarak eklenir.
+  - Android köprüsü (henüz yok, sözleşme): `window.Capacitor.Plugins.NaberYerel` → `alarmKur({saat, dakika, etiket})` (24 saat içi), `takvimEkle({baslangic, baslik})`, `ayarAc({ayar})` (`wifi`, `bluetooth`, `ses`, `ekran`, `bildirim`, `konum`, `pil`, `mobil_veri`, `uygulama`, `genel`). Köprü varsa kartlar onu kullanır.
 - **Hız sınırı:** `kumruSiniri(c)`, kullanıcı başına dakikada 10.
 - **Uçlar:**
   - `/api/ai/soru-oner`: test sorusu önerir.
@@ -170,4 +179,5 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
   - `input`, `textarea` ve `[data-uzun-haric]` içinde telefonun kendi menüsü açılır.
   - Kullanıldığı yerler: mesajlar (`sohbet.js`), sohbet listesi (`naberapp.js`), skor tablosu satırları (`test.js`).
 - **Plan kartları:** `hakKart(veri)` plana göre metin yazar: normal → Premium'u, premium → Kral'ı önerir, kral → öneri yok.
-- **Kumru metni:** yeni özellik eklendiğinde `kumru.js` → `UYGULAMA_BILGISI`'ne 1-2 satır ekle. Kumru'nun bildiği tek kaynak orası.
+- **Kumru metni:** yeni özellik eklendiğinde `kumru.js` → `UYGULAMA_BILGISI`'nde ilgili bölüme 1-2 satır ekle, `OZELLIK_LISTESI`'ne adını yaz, gerekiyorsa `ANAHTARLAR`'a anahtar kelime ekle. Kumru'nun bildiği tek kaynak orası.
+- **Yazı boyutu:** `ui.js` → `yaziBoyutuUygula()`; `<html data-yazi>` ve CSS `--mesaj-yazi`. `index.html` açılışta localStorage'dan uygular.

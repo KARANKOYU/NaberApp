@@ -29,6 +29,36 @@ http.createServer((req, res) => {
       const kime = (son.match(/kime:(\S+)/) || [])[1] || 'Ali';
       return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: [{ id: 't1', type: 'function', function: { name: 'mesaj_zamanla', arguments: JSON.stringify({ kime, zaman: `${yarin} 09:00`, metin: 'İyi ki doğdun! 🎂' }) } }] } }] }));
     }
+    // Diğer araçlar
+    const arac = (ad, arg) => ({ id: ad, type: 'function', function: { name: ad, arguments: JSON.stringify(arg) } });
+    const yarin7 = `${new Date(Date.now() + 3 * 3600000 + 86400000).toISOString().slice(0, 10)} 07:00`;
+    let araclar = null;
+    // Groq dolu: gpt-oss modelleri 429; yedek (Gemini) araçsız ve "yapamıyorum" demeli
+    if (/groq dolu/i.test(son) && /gpt-oss/.test(j.model)) { res.statusCode = 429; return res.end('{"error":{"message":"rate"}}'); }
+    if (/groq dolu/i.test(son)) {
+      const dogru = !j.tools && /onay kartı çıkaramıyorsun/.test(sistem) && req.url.includes('/v1beta/openai');
+      return res.end(JSON.stringify({ choices: [{ message: { content: dogru ? 'Şu an bunu yapamıyorum, birazdan tekrar dene.' : `HATA: araç=${!!j.tools} url=${req.url}` } }] }));
+    }
+    // Aracı çağırmadan "açıyorum" diyen ilk model; sıradaki model kartı çıkarır
+    if (/sahte kart/i.test(son)) {
+      if (/120b/.test(j.model)) return res.end(JSON.stringify({ choices: [{ message: { content: 'Hemen açıyorum.' } }] }));
+      return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: [{ id: 's', type: 'function', function: { name: 'sayfa_ac', arguments: '{"sayfa":"ayarlar"}' } }] } }] }));
+    }
+    // Seçenekli soru ve cevabı (geçmişte soru özeti var mı?)
+    if (j.tools && /hangi renk/i.test(son)) {
+      return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: [{ id: 'q', type: 'function', function: { name: 'soru_sor', arguments: JSON.stringify({ soru: 'Hangi renk olsun?', secenekler: ['Kırmızı', 'Mavi', 'Yeşil'] }) } }] } }] }));
+    }
+    if (son === 'Mavi') {
+      const baglam = j.messages.some((x) => x.role === 'assistant' && /Sorum: Hangi renk olsun\? Seçenekler: Kırmızı \/ Mavi \/ Yeşil/.test(x.content));
+      return res.end(JSON.stringify({ choices: [{ message: { content: baglam ? 'Mavi seçtin, güzel.' : 'Bağlam yok' } }] }));
+    }
+    if (j.tools && /temayı aç/i.test(son)) araclar = [arac('uygulama_ayari', { tema: 'acik' }), arac('uygulama_ayari', { yazi_boyutu: 'buyuk' })]; // iki ayrı çağrı: sunucu tek kartta birleştirmeli
+    else if (j.tools && /ayarları aç/i.test(son)) araclar = [arac('sayfa_ac', { sayfa: 'ayarlar' })];
+    else if (j.tools && /sessize al/i.test(son)) araclar = [arac('sessize_al', { kime: 'Ali', sure: '8s' })];
+    else if (j.tools && /alarm/i.test(son)) araclar = [arac('alarm_kur', { zaman: yarin7, etiket: 'Uyan' })];
+    else if (j.tools && /wifi/i.test(son)) araclar = [arac('telefon_ayari_ac', { ayar: 'wifi' })];
+    else if (j.tools && /geçersiz araç/i.test(son)) araclar = [arac('sayfa_ac', { sayfa: 'yok_boyle' }), arac('dosya_sil', {})];
+    if (araclar) return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: araclar } }] }));
     if (fotolu) icerik = `Fotoğrafta kırmızı bir daire var. (model: ${j.model})`;
     else if (/liste ver/.test(son)) icerik = '# Planlar\n**Normal** plan:\n\n- 10 soru\n- 2 test\n\n| Plan | Soru |\n|---|---|\n| Premium | 30 |\n\n`kod` ve *italik*';
     else if (j.response_format) icerik = JSON.stringify({ sorular: [

@@ -2,7 +2,9 @@
 import { api } from '../api.js';
 import {
   e, ikon, toast, hakKart, modal, acilirMenu, temaAl, temaUygula, dosyaSec, resimSikistir, tarihSaatGirdi, planZamanYaz,
+  yaziBoyutuUygula, YAZI_BOYUTLARI, uygulamaIcindeMi,
 } from '../ui.js';
+import { git } from '../app.js';
 import { durum } from '../durum.js';
 import { konus, sustur, konusuyorMu, konusmaVar } from '../konusma.js';
 import { kayitVar, mikrofonAc, kaydediciOlustur, titret } from '../kayit.js';
@@ -111,34 +113,154 @@ export default async function kumru(el) {
     fotoEl.classList.toggle('gizli', mod === 'sesli' || !foto);
   }
 
-  // ---------- Tarihli mesaj kartı (Kumru taslağı hazırlar, kullanıcı onaylar) ----------
-  function eylemHtml(m, i) {
-    const a = m.eylem;
-    if (!a || a.tur !== 'zamanla') return '';
+  // ---------- Eylem kartları: Kumru hazırlar, kullanıcı onaylar ----------
+  // Android uygulamasının yerel köprüsü (yoksa tarayıcıdayız)
+  const yerel = () => window.Capacitor?.Plugins?.NaberYerel || null;
+  const eylemListesi = (m) => m.eylemler || (m.eylem ? [m.eylem] : []);
+  const SESSIZ = { '8s': '8 saat', '1h': '1 hafta', hep: 'Her zaman', kapat: 'Sesi aç' };
+  const butonlar = (k, onay) => `<div class="satir">
+      <button type="button" class="btn ikincil esnek" data-e-iptal="${k}">Vazgeç</button>
+      <button class="btn esnek" ${onay.tip === 'button' ? `type="button" data-e-onay="${k}"` : ''}>${onay.yazi}</button></div>`;
+  const sohbetSec = (a) => `<label class="alan"><span>${a.tur === 'sessiz' ? 'Sohbet' : 'Kime'}</span>
+      <select class="secim" name="sohbet" required><option value="">Seç…</option>
+      ${(a.secenekler || []).map((s) => `<option value="${e(s.id)}" ${s.id === a.sohbet_id ? 'selected' : ''}>${e(s.ad)}</option>`).join('')}
+      </select></label>`;
+
+  function eylemKart(a, k, eski) {
+    // Seçenekli soru: cevaplanınca ya da yeni mesaj gelince düğmeler kilitlenir, soru görünür kalır
+    if (a.tur === 'soru') {
+      const kapali = !!a.durum || eski;
+      return `<div class="eylem-kart soru-kart" data-eylem="${k}"><b>${e(a.soru)}</b>
+        <div class="soru-secenekler">${(a.secenekler || []).map((s, j) => `<button type="button" class="btn ${a.secilen === j ? '' : 'ikincil'}"
+          data-e-secenek="${k}" data-j="${j}" ${kapali ? 'disabled' : ''}>${e(s)}</button>`).join('')}</div>
+        ${kapali ? '' : '<span class="soluk kucuk-yazi">Ya da kendin yaz.</span>'}</div>`;
+    }
     if (a.durum === 'tamam') {
-      return `<div class="eylem-kart tamam">${ikon('tik', 18, 2.5)}<span>${e(a.sonuc?.ad || '')} · ${e(planZamanYaz(a.zaman))}</span>
-        <a href="/naberapp/s/${encodeURIComponent(a.sohbet_id)}">Sohbete git</a></div>`;
+      return `<div class="eylem-kart tamam">${ikon('tik', 18, 2.5)}<span>${e(a.sonuc?.yazi || 'Tamam')}</span>
+        ${a.sonuc?.link ? `<a href="${e(a.sonuc.link)}">${e(a.sonuc.linkYazi || 'Aç')}</a>` : ''}</div>`;
     }
     if (a.durum === 'iptal') return `<div class="eylem-kart iptal">${ikon('kapat', 16)} Vazgeçildi</div>`;
     const simdi = Date.now();
-    return `
-      <form class="eylem-kart" data-eylem="${i}">
+    if (a.tur === 'zamanla') {
+      return `<form class="eylem-kart" data-eylem="${k}">
         <b class="satir" style="gap:6px">${ikon('saat', 18)} Tarihli mesaj</b>
-        <label class="alan"><span>Kime</span>
-          <select class="secim" name="sohbet" required>
-            <option value="">Seç…</option>
-            ${(a.secenekler || []).map((s) => `<option value="${e(s.id)}" ${s.id === a.sohbet_id ? 'selected' : ''}>${e(s.ad)}</option>`).join('')}
-          </select></label>
+        ${sohbetSec(a)}
         <label class="alan"><span>Ne zaman</span>
           <input class="girdi" type="datetime-local" name="zaman" required value="${a.zaman ? tarihSaatGirdi(a.zaman) : ''}"
             min="${tarihSaatGirdi(simdi + DAKIKA)}" max="${tarihSaatGirdi(simdi + PLAN_MAX)}"></label>
         <label class="alan"><span>Mesaj</span>
           <textarea class="girdi" name="metin" rows="2" maxlength="${SINIRLAR.mesaj}" required>${e(a.metin || '')}</textarea></label>
-        <div class="satir">
-          <button type="button" class="btn ikincil esnek" data-eylem-iptal="${i}">Vazgeç</button>
-          <button class="btn esnek">${ikon('saat', 18)} Zamanla</button>
-        </div>
+        ${butonlar(k, { yazi: `${ikon('saat', 18)} Zamanla` })}
       </form>`;
+    }
+    if (a.tur === 'sessiz') {
+      return `<form class="eylem-kart" data-eylem="${k}">
+        <b class="satir" style="gap:6px">${ikon('ses', 18)} Bildirimler</b>
+        ${sohbetSec(a)}
+        <label class="alan"><span>Süre</span><select class="secim" name="sure">
+          ${Object.entries(SESSIZ).map(([s, ad]) => `<option value="${s}" ${s === a.sure ? 'selected' : ''}>${ad}</option>`).join('')}
+        </select></label>
+        ${butonlar(k, { yazi: a.sure === 'kapat' ? 'Sesi aç' : 'Sessize al' })}
+      </form>`;
+    }
+    if (a.tur === 'ayar') {
+      return `<div class="eylem-kart" data-eylem="${k}">
+        ${a.tema ? `<b class="satir" style="gap:6px">${ikon(a.tema === 'acik' ? 'gunes' : 'ay', 18)} Tema: ${a.tema === 'acik' ? 'Açık' : 'Karanlık'}</b>` : ''}
+        ${a.yazi_boyutu ? `<b class="satir" style="gap:6px">${ikon('yazi', 18)} Yazı boyutu: ${e(YAZI_BOYUTLARI[a.yazi_boyutu] || '')}</b>` : ''}
+        ${butonlar(k, { tip: 'button', yazi: 'Uygula' })}</div>`;
+    }
+    if (a.tur === 'sayfa') {
+      return `<div class="eylem-kart" data-eylem="${k}"><b class="satir" style="gap:6px">${ikon('ok', 18)} ${e(a.ad)}</b>
+        ${butonlar(k, { tip: 'button', yazi: 'Aç' })}</div>`;
+    }
+    if (a.tur === 'alarm') {
+      const telefonda = !!yerel();
+      return `<div class="eylem-kart" data-eylem="${k}"><b class="satir" style="gap:6px">${ikon('saat', 18)} ${e(a.etiket)} · ${e(planZamanYaz(a.zaman))}</b>
+        ${telefonda ? '' : '<span class="soluk kucuk-yazi">Tarayıcı telefona alarm kuramaz. Hatırlatmalı takvim etkinliği olarak eklenir; Android uygulamasında gerçek alarm kurulur.</span>'}
+        ${butonlar(k, { tip: 'button', yazi: telefonda ? 'Alarmı kur' : 'Takvime ekle' })}</div>`;
+    }
+    if (a.tur === 'telefon_ayari') {
+      if (!yerel()) {
+        return `<div class="eylem-kart iptal" data-eylem="${k}">${ikon('bilgi', 16)}<span>${e(a.ad)} ayarını sadece Android uygulaması açabilir.${uygulamaIcindeMi() ? '' : ` <a href="${e(durum.ozellikler.apk_url || '/indir/naberapp.apk')}" data-dis download>Uygulamayı indir</a>`}</span></div>`;
+      }
+      return `<div class="eylem-kart" data-eylem="${k}"><b class="satir" style="gap:6px">${ikon('ayarlar', 18)} Telefon: ${e(a.ad)}</b>
+        ${butonlar(k, { tip: 'button', yazi: 'Ayarı aç' })}</div>`;
+    }
+    return '';
+  }
+  const eylemHtml = (m, i) => eylemListesi(m).map((a, j) => eylemKart(a, `${i}:${j}`, i < gecmis.length - 1)).join('');
+  // Kumru'ya geçmiş giderken kartlar da kısaca yazılır (seçenekli soruyu ve kartın durumunu bilsin)
+  const KART_AD = { zamanla: 'Tarihli mesaj', sessiz: 'Sessize alma', ayar: 'Ayar', sayfa: 'Sayfa', alarm: 'Alarm', telefon_ayari: 'Telefon ayarı' };
+  const DURUM = { tamam: 'onayladı', iptal: 'vazgeçti' };
+  const eylemOzeti = (m) => eylemListesi(m).map((a) => (a.tur === 'soru'
+    ? `Sorum: ${a.soru} Seçenekler: ${(a.secenekler || []).join(' / ')}`
+    : `(${KART_AD[a.tur] || 'İşlem'} kartı çıkardım; kullanıcı ${DURUM[a.durum] || 'henüz onaylamadı'}.)`)).join('\n');
+  const eylemBul = (k) => {
+    const [i, j] = String(k).split(':').map(Number);
+    return { m: gecmis[i], a: eylemListesi(gecmis[i] || {})[j] };
+  };
+  function bitti(a, yazi, link = null, linkYazi = null) {
+    a.durum = 'tamam';
+    a.sonuc = { yazi, link, linkYazi };
+    gecmisYaz(gecmis);
+    ciz();
+  }
+
+  // Takvim etkinliği (.ics), 1 dakika önce ve tam zamanında hatırlatmalı
+  function icsIndir(zaman, baslik) {
+    const z = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const kac = (s) => String(s).replace(/[\;,]/g, (x) => `\\${x}`).replace(/\n/g, '\\n');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NaberApp//Kumru//TR', 'BEGIN:VEVENT',
+      `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@naberapp`, `DTSTAMP:${z(Date.now())}`,
+      `DTSTART:${z(zaman)}`, `DTEND:${z(zaman + 15 * DAKIKA)}`, `SUMMARY:${kac(baslik)}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${kac(baslik)}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = `${baslik.replace(/[^\p{L}\p{N} ]/gu, '').trim() || 'alarm'}.ics`;
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  // Düğmeli kartlar (ayar, sayfa, alarm, telefon ayarı)
+  async function eylemCalistir(k, btn) {
+    const { a } = eylemBul(k);
+    if (!a) return;
+    btn.disabled = true;
+    try {
+      if (a.tur === 'ayar') {
+        if (a.tema) temaUygula(a.tema);
+        if (a.yazi_boyutu) yaziBoyutuUygula(a.yazi_boyutu);
+        return bitti(a, [a.tema && `Tema ${a.tema === 'acik' ? 'açık' : 'karanlık'}`, a.yazi_boyutu && `yazı ${YAZI_BOYUTLARI[a.yazi_boyutu]?.toLocaleLowerCase('tr')}`]
+          .filter(Boolean).join(', ').replace(/^./, (h) => h.toLocaleUpperCase('tr')) + ' oldu');
+      }
+      if (a.tur === 'sayfa') {
+        bitti(a, `${a.ad} açıldı`, a.yol, 'Tekrar aç');
+        return git(a.yol);
+      }
+      if (a.tur === 'alarm') {
+        const y = yerel();
+        if (y && a.zaman - Date.now() < 24 * 60 * DAKIKA) {
+          const d = new Date(a.zaman);
+          await y.alarmKur({ saat: d.getHours(), dakika: d.getMinutes(), etiket: a.etiket });
+          return bitti(a, `Alarm kuruldu: ${planZamanYaz(a.zaman)}`);
+        }
+        if (y) {
+          await y.takvimEkle({ baslangic: a.zaman, baslik: a.etiket });
+          return bitti(a, `Takvime eklendi: ${planZamanYaz(a.zaman)}`);
+        }
+        icsIndir(a.zaman, a.etiket);
+        return bitti(a, `Takvim dosyası indirildi: ${planZamanYaz(a.zaman)}. Açınca takvimine eklenir.`);
+      }
+      if (a.tur === 'telefon_ayari') {
+        await yerel()?.ayarAc({ ayar: a.ayar });
+        return bitti(a, `${a.ad} ayarı açıldı`);
+      }
+    } catch (err) {
+      toast(err?.message || 'Olmadı');
+    }
+    btn.disabled = false;
   }
 
   function ciz(yaziyor = false) {
@@ -156,7 +278,8 @@ export default async function kumru(el) {
     if (okunan === i && konusuyorMu()) { sustur(); return; }
     okunan = i;
     ciz();
-    konus(duzMetin(gecmis[i].metin), { bitince: () => { if (okunan === i) { okunan = -1; ciz(); } telsizHazir(); } });
+    const sorular = eylemListesi(gecmis[i]).filter((a) => a.tur === 'soru').map((a) => `${a.soru} ${a.secenekler.join(', ')}`);
+    konus([duzMetin(gecmis[i].metin), ...sorular].filter(Boolean).join('. '), { bitince: () => { if (okunan === i) { okunan = -1; ciz(); } telsizHazir(); } });
   }
 
   // ---------- Fotoğraf ----------
@@ -204,9 +327,12 @@ export default async function kumru(el) {
     try {
       const r = await api('/api/ai/sohbet', {
         method: 'POST',
-        body: { mesajlar: gecmis.slice(-12).map((m) => ({ rol: m.rol, metin: m.metin, gorsel: m.gorsel })), mod: sesli ? 'sesli' : undefined },
+        body: {
+          mesajlar: gecmis.slice(-12).map((m) => ({ rol: m.rol, metin: [m.metin, eylemOzeti(m)].filter(Boolean).join('\n'), gorsel: m.gorsel })),
+          mod: sesli ? 'sesli' : undefined,
+        },
       });
-      gecmis.push({ rol: 'kumru', metin: r.cevap, ...(r.eylem ? { eylem: r.eylem } : {}) });
+      gecmis.push({ rol: 'kumru', metin: r.cevap, ...(r.eylemler?.length ? { eylemler: r.eylemler } : {}) });
       gecmisYaz(gecmis);
       bekliyor = false;
       ciz();
@@ -229,36 +355,43 @@ export default async function kumru(el) {
   balonlar.addEventListener('input', (ev) => {
     const f = ev.target.closest('[data-eylem]');
     if (!f) return;
-    const a = gecmis[Number(f.dataset.eylem)]?.eylem;
+    const { a } = eylemBul(f.dataset.eylem);
     if (!a) return;
     if (ev.target.name === 'metin') a.metin = ev.target.value;
     if (ev.target.name === 'zaman') a.zaman = new Date(ev.target.value).getTime() || null;
     if (ev.target.name === 'sohbet') a.sohbet_id = ev.target.value || null;
+    if (ev.target.name === 'sure') a.sure = ev.target.value;
     gecmisYaz(gecmis);
   });
+  // Formlu kartlar: tarihli mesaj, sessize alma
   balonlar.addEventListener('submit', async (ev) => {
     const f = ev.target.closest('[data-eylem]');
     if (!f) return;
     ev.preventDefault();
-    const m = gecmis[Number(f.dataset.eylem)];
-    const a = m?.eylem;
+    const { a } = eylemBul(f.dataset.eylem);
     if (!a) return;
     const sohbetId = f.sohbet.value;
+    if (!sohbetId) return toast(a.tur === 'sessiz' ? 'Sohbeti seç' : 'Kime gideceğini seç');
+    const sohbetAd = (a.secenekler || []).find((s) => s.id === sohbetId)?.ad || '';
+    const link = `/naberapp/s/${encodeURIComponent(sohbetId)}`;
+    const btn = f.querySelector('button:not([type=button])');
+    if (a.tur === 'sessiz') {
+      btn.disabled = true;
+      try {
+        await api(`/api/sohbetler/${encodeURIComponent(sohbetId)}/sessiz`, { method: 'PUT', body: { sure: f.sure.value } });
+        Object.assign(a, { sohbet_id: sohbetId, sure: f.sure.value });
+        return bitti(a, f.sure.value === 'kapat' ? `${sohbetAd}: ses açıldı` : `${sohbetAd}: sessize alındı (${SESSIZ[f.sure.value]})`, link, 'Sohbete git');
+      } catch (err) { btn.disabled = false; return toast(err.message); }
+    }
     const zaman = new Date(f.zaman.value).getTime();
     const metin = f.metin.value.trim();
-    if (!sohbetId) return toast('Kime gideceğini seç');
     if (!metin) return toast('Mesaj boş olamaz');
     if (!zaman || zaman < Date.now() + 50 * 1000 || zaman > Date.now() + PLAN_MAX) return toast('Zaman en erken 1 dakika, en geç 7 gün sonrası olabilir');
-    const btn = f.querySelector('button:not([type=button])');
     btn.disabled = true;
     try {
       const r = await api(`/api/sohbetler/${encodeURIComponent(sohbetId)}/mesajlar`, { method: 'POST', body: { tip: 'metin', metin, zaman } });
-      Object.assign(a, {
-        durum: 'tamam', sohbet_id: sohbetId, zaman: r.planli?.zaman || zaman, metin,
-        sonuc: { ad: (a.secenekler || []).find((s) => s.id === sohbetId)?.ad || '' },
-      });
-      gecmisYaz(gecmis);
-      ciz();
+      Object.assign(a, { sohbet_id: sohbetId, zaman: r.planli?.zaman || zaman, metin });
+      bitti(a, `${sohbetAd} · ${planZamanYaz(a.zaman)}`, link, 'Sohbete git');
       toast(`Zamanlandı: ${planZamanYaz(a.zaman)}`);
     } catch (err) {
       btn.disabled = false;
@@ -359,11 +492,24 @@ export default async function kumru(el) {
   balonlar.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-oku]');
     if (b) return oku(Number(b.dataset.oku));
-    const iptal = ev.target.closest('[data-eylem-iptal]');
+    const iptal = ev.target.closest('[data-e-iptal]');
     if (iptal) {
-      const a = gecmis[Number(iptal.dataset.eylemIptal)]?.eylem;
+      const { a } = eylemBul(iptal.dataset.eIptal);
       if (a) { a.durum = 'iptal'; gecmisYaz(gecmis); ciz(); }
+      return;
     }
+    const secenekBtn = ev.target.closest('[data-e-secenek]');
+    if (secenekBtn) {
+      const { a } = eylemBul(secenekBtn.dataset.eSecenek);
+      if (!a || a.durum || bekliyor) return;
+      a.secilen = Number(secenekBtn.dataset.j);
+      a.durum = 'tamam';
+      gecmisYaz(gecmis);
+      sor(a.secenekler[a.secilen]);
+      return;
+    }
+    const onayBtn = ev.target.closest('[data-e-onay]');
+    if (onayBtn) eylemCalistir(onayBtn.dataset.eOnay, onayBtn);
   });
   el.querySelector('#kumru-menu').onclick = (ev) => acilirMenu(ev.currentTarget, [
     { ad: 'Sohbeti temizle', ikon: 'cop', fn: temizle },

@@ -71,6 +71,18 @@ export function ikon(ad, boyut = 22, kalinlik = 2) {
 export const okIkon = () => `<span class="ok">${ikon('ok', 20)}</span>`;
 
 // ----- Üst çubuk (WhatsApp gibi): başlık, geri, sağda tema düğmesi ve ⋮ menüsü -----
+// Mesaj yazı boyutu (WhatsApp'taki gibi): kucuk | orta | buyuk
+export const YAZI_BOYUTLARI = { kucuk: 'Küçük', orta: 'Orta', buyuk: 'Büyük' };
+export function yaziBoyutuAl() {
+  const b = localStorage.getItem('yazi-boyutu');
+  return YAZI_BOYUTLARI[b] ? b : 'orta';
+}
+export function yaziBoyutuUygula(b) {
+  if (!YAZI_BOYUTLARI[b]) return;
+  document.documentElement.dataset.yazi = b;
+  localStorage.setItem('yazi-boyutu', b);
+}
+
 export function temaAl() {
   return document.documentElement.dataset.tema === 'acik' ? 'acik' : 'koyu';
 }

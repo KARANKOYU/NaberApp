@@ -14,9 +14,9 @@ fs.writeFileSync(path.join(hedef, '_headers'), `/*
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
 /js/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: no-cache
 /css/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: no-cache
 /img/*
   Cache-Control: public, max-age=86400
 /sw.js

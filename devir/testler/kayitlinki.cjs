@@ -150,6 +150,39 @@ const kisi = (ad, kadi, sifre = 'sifre123') => ({ ad, soyad: 'Test', kullanici_a
   ok((await z.textContent('h1')).includes('Link çalışmıyor') && (await z.textContent('.sayfa')).includes('kapalı ya da dolu'), 'kapatılan link: "Link çalışmıyor"');
   await z.screenshot({ path: `${OUT}/6-kapali.png` });
 
+  // Canlıda yaşanan hata: eski hesap başka sekmede açıkken kayıt olunca depo silme sonsuza kadar bekliyordu
+  console.log('# Eski hesap başka sekmede açıkken kayıt');
+  const eskiKadi = `eski${ek}`;
+  const eskiId = (await admin.post('/api/admin/kullanicilar', { kullanici_adi: eskiKadi, ad: 'Eski', soyad: '', sifre: 'sifre123', plan: 'normal' })).v.id;
+  const t5 = (await admin.post('/api/admin/kayit-linki', { sinir: 1 })).v.link.token;
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const sekme1 = await ctx.newPage();
+  await sekme1.goto(`${BASE}/giris`);
+  await sekme1.fill('input[name=kullanici_adi]', eskiKadi);
+  await sekme1.fill('input[name=sifre]', 'sifre123');
+  await sekme1.click('form button[type=submit]');
+  await sekme1.waitForURL(/naberapp/);
+  await sekme1.waitForFunction(() => indexedDB.databases().then((l) => l.length > 0));
+  const sekme2 = await ctx.newPage();
+  sekme2.on('pageerror', (e) => sayfaHatalari.push(e.message));
+  await sekme2.goto(`${BASE}/k/${t5}`);
+  await sekme2.waitForSelector('#form');
+  ok((await sekme2.textContent('.hata-kutu:not(.gizli)')).includes(`@${eskiKadi} olarak girişlisin`), 'diğer sekmedeki hesap için uyarı var');
+  await sekme2.fill('[name=ad]', 'Gül');
+  await sekme2.fill('[name=kullanici_adi]', `gul${ek}`);
+  await sekme2.fill('[name=sifre]', 'sifre123');
+  const bas = Date.now();
+  await sekme2.click('#form button[type=submit]');
+  await sekme2.waitForURL((u) => !u.pathname.startsWith('/k/'), { timeout: 8000 }).catch(() => {});
+  ok(!new URL(sekme2.url()).pathname.startsWith('/k/'), `kayıttan sonra uygulama açıldı (${Date.now() - bas} ms)`, sekme2.url());
+  await sekme1.waitForLoadState('load');
+  await sekme1.waitForTimeout(1500);
+  const sekme1Ben = await sekme1.evaluate(() => fetch('/api/ben', { headers: { 'x-naber': '1' } }).then((r) => r.json()));
+  ok(sekme1Ben.user?.kullanici_adi === `gul${ek}`, 'diğer sekme de yeni hesaba geçti');
+  const depolar = (await sekme2.evaluate(() => indexedDB.databases())).map((d) => d.name);
+  ok(!depolar.includes(`naberapp-${eskiId}`), 'eski hesabın bu cihazdaki deposu silindi', depolar);
+  await ctx.close();
+
   ok(!sayfaHatalari.length, 'sayfa hatası yok', sayfaHatalari);
   await b.close();
   console.log(hata ? `\n${hata} HATA` : '\nHEPSİ GEÇTİ');

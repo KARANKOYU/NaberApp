@@ -50,6 +50,14 @@ export async function depoAc(userId) {
     r.onerror = () => red(r.error);
     r.onblocked = () => red(new Error('Yerel depo açılamadı'));
   });
+  // Başka sekme bu depoyu silmek isterse (çıkış ya da hesap değişimi) bağlantıyı bırak ve
+  // sayfayı yenile; yoksa silme sonsuza kadar bekler. Hesap değiştiği için bu sekme de yeni hâli gösterir.
+  db.onversionchange = () => {
+    db?.close();
+    db = null;
+    dbAd = null;
+    location.reload();
+  };
   medyaCache = null;
   return db;
 }
@@ -59,8 +67,9 @@ export function depoHazirMi() { return !!db; }
 // Çıkışta bu cihazdaki tüm NaberApp verisini sil
 export async function depoSil(userId) {
   try {
-    if (db) { db.close(); db = null; }
-    await istek(indexedDB.deleteDatabase(`naberapp-${userId}`));
+    if (db) { db.close(); db = null; dbAd = null; }
+    // Eski sürümde açık kalmış bir sekme silmeyi bekletebilir: en fazla 3 sn bekle, silme arkada sürer
+    await Promise.race([istek(indexedDB.deleteDatabase(`naberapp-${userId}`)), new Promise((coz) => setTimeout(coz, 3000))]);
   } catch { /* */ }
   try { await caches.delete(`naber-medya-${userId}`); } catch { /* */ }
 }

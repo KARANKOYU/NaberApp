@@ -122,7 +122,8 @@ app.get('/test/:id', async (req, res) => {
 app.use(express.static(PUBLIC, {
   index: false,
   setHeaders(res, p) {
-    if (p.endsWith('sw.js') || p.endsWith('.html') || p.endsWith('.webmanifest')) res.setHeader('cache-control', 'no-cache');
+    // JS/CSS her açılışta sorulur (değişmediyse 304): güncellemeden sonra eski ve yeni modüller karışmasın
+    if (/(\.html|\.webmanifest|\.js|\.css)$/.test(p)) res.setHeader('cache-control', 'no-cache');
     else res.setHeader('cache-control', 'public, max-age=3600');
   },
 }));

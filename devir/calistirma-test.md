@@ -87,6 +87,7 @@ Canlıya kurulum adımları [`../vps/README.md`](../vps/README.md) ve [`../ucret
 | `v001.mjs` | 001 ses özellikleri: sesli mesaj süre sınırları, yazıya çevirme, Whisper→Gemini yedeği (429 bayrağıyla), günlük haklar, Kumru sesli, admin istatistik |
 | `ui001hazir.mjs` + `ui001.cjs` | 001 arayüzü (Playwright, sahte mikrofon): kayıt, kaydır-iptal, tek dinlemelik, oynatıcı, çevir, uzun basma/sağ tık menüsü, Seç, liste menüsü, Kumru sesli sohbet, hak kartı, admin |
 | `ui2.cjs` | v2 arayüzü, iki kullanıcıyla. Ekran görüntüleri `cikti/ui2/` |
+| `masaustu.cjs` | Bilgisayar düzeni (1366×768): solda liste + sağda sohbet, liste yeniden çizilmiyor, açık sohbet vurgulu, yeni sohbet ekranı solda açılıyor, Kumru sağda, testler ortada; ataç menüsü düğmenin üstünde (bilgisayar ve telefon). Ekran görüntüleri `cikti/masaustu/` |
 | `kayitlinki.cjs` | Kayıt linki: açma/kapatma yetkisi, form doğrulaması, kişi sınırı, son yere aynı anda iki kişi, yeni link eskisini kapatır, "linkle katıldı"; arayüzde admin kartı, kayıt formu, kapalı link. Her çalıştırma 4 hesap açar; aynı IP'den saatte 20 yeni hesap sınırı var. Ekran görüntüleri `cikti/kayitlinki/` |
 | `girislinki.cjs` | Tek kullanımlık giriş linki: oluşturma yetkisi, bakmak harcamıyor, bir kez çalışma, aynı anda iki kullanım, yeni link eskisini siler, askıdaki hesap; onay ekranı, Vazgeç, başka hesaptan geçiş, admin penceresi. Ekran görüntüleri `cikti/girislinki/` |
 | `kumru2.cjs` | Kumru araçları ve kartları (tarihli mesaj, tema/yazı boyutu, sayfa, sessize alma, alarm `.ics`, telefon ayarı, seçenekli soru), fotoğraf, markdown, sahte Android köprüsü, kılavuz bölüm seçimi, yedek modelde araç yok; sohbette tarihli mesaj, WhatsApp biçimleri, uzun mesaj, karakter sayacı. Kumru'nun dakika sınırı yüzünden 1 dk bekler (~3 dk sürer). Ekran görüntüleri `cikti/kumru2/` |
@@ -105,6 +106,7 @@ node ui2.cjs $B "$AS"
 node kumru2.cjs $B "$AS"
 node girislinki.cjs $B "$AS"
 node kayitlinki.cjs $B "$AS"
+node masaustu.cjs $B "$AS"
 ```
 
 ### Notlar

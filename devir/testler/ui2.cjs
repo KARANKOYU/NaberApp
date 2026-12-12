@@ -36,7 +36,9 @@ const ek = Date.now().toString(36).slice(-4);
     await p.waitForSelector('.sohbet-listesi');
   };
   // Ataç menüsünden bir ek seç (Galeri/Belge/Anket/GIF)
-  const ekSec = async (p, k) => { await p.click('[data-ekler]'); await p.click(`dialog .ek-oge[data-cip=${k}]`); };
+  // Ataç menüsü düğmenin üstünde açılır (.acilir.yukari)
+  const EK_AD = { foto: 'Fotoğraf', kamera: 'Kamera', dosya: 'Belge', anket: 'Anket', gif: 'GIF', zamanla: 'Tarihli mesaj' };
+  const ekSec = async (p, k) => { await p.click('[data-ekler]'); await p.click(`.acilir.yukari [role=menuitem]:has-text("${EK_AD[k]}")`); };
   const pa = await ctx('ali');
   const pb = await ctx('ayse');
   global.__sayfalar = [pa, pb];

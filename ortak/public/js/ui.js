@@ -112,21 +112,30 @@ export function ustBar({ baslik, marka = false, geri = null, sag = '', tema = tr
 }
 
 // ⋮ açılır menü: ogeler = [{ad, ikon?, href?, fn?, tehlike?}]
-export function acilirMenu(capa, ogeler) {
+export function acilirMenu(capa, ogeler, { yukari = false } = {}) {
   document.querySelectorAll('.acilir, .acilir-perde').forEach((x) => x.remove());
   const perde = document.createElement('div');
   perde.className = 'acilir-perde';
   const m = document.createElement('div');
   m.className = 'acilir';
   m.setAttribute('role', 'menu');
-  m.innerHTML = ogeler.filter(Boolean).map((o, i) => (o.href
-    ? `<a role="menuitem" href="${e(o.href)}" data-i="${i}" ${o.dis ? 'data-dis download' : ''} class="${o.tehlike ? 'tehlike-yazi' : ''}">${o.ikon ? `<span class="menu-ikon">${ikon(o.ikon, 20)}</span>` : ''}${e(o.ad)}</a>`
-    : `<button role="menuitem" data-i="${i}" class="${o.tehlike ? 'tehlike-yazi' : ''}">${o.ikon ? `<span class="menu-ikon">${ikon(o.ikon, 20)}</span>` : ''}${e(o.ad)}</button>`)).join('');
+  const ikonHtml = (o) => (o.ikon || o.ikonHtml
+    ? `<span class="menu-ikon" ${o.renk ? `style="color:${e(o.renk)}"` : ''}>${o.ikonHtml || ikon(o.ikon, 20)}</span>` : '');
+  m.innerHTML = ogeler.filter(Boolean).map((o, i) => (o.not ? `<p class="acilir-not">${e(o.not)}</p>` : o.href
+    ? `<a role="menuitem" href="${e(o.href)}" data-i="${i}" ${o.dis ? 'data-dis download' : ''} class="${o.tehlike ? 'tehlike-yazi' : ''}">${ikonHtml(o)}${e(o.ad)}</a>`
+    : `<button role="menuitem" data-i="${i}" class="${o.tehlike ? 'tehlike-yazi' : ''}">${ikonHtml(o)}${e(o.ad)}</button>`)).join('');
   const liste = ogeler.filter(Boolean);
   document.body.append(perde, m);
   const r = capa.getBoundingClientRect();
-  m.style.top = `${Math.max(8, r.top + 4)}px`;
-  m.style.right = `${Math.max(8, window.innerWidth - r.right + 4)}px`;
+  if (yukari) {
+    // Düğmenin üstünde açılır (WhatsApp'taki ataç menüsü gibi); ekrandan taşmaz
+    m.classList.add('yukari');
+    m.style.bottom = `${Math.max(8, window.innerHeight - r.top + 10)}px`;
+    m.style.left = `${Math.max(8, Math.min(r.left - 8, window.innerWidth - m.offsetWidth - 8))}px`;
+  } else {
+    m.style.top = `${Math.max(8, r.top + 4)}px`;
+    m.style.right = `${Math.max(8, window.innerWidth - r.right + 4)}px`;
+  }
   const kapat = () => { m.remove(); perde.remove(); document.removeEventListener('keydown', tus); };
   const tus = (ev) => { if (ev.key === 'Escape') kapat(); };
   document.addEventListener('keydown', tus);

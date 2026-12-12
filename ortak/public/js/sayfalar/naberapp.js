@@ -8,8 +8,11 @@ import { sb, baslat, dinle, modAyarla, listeYenile } from '../naber/senkron.js';
 import { kaliciDepolamaIste } from '../naber/depo.js';
 import { kisiAvatar, sohbetAvatar, onizlemeMetni, durumYazisi } from '../naber/gorunum.js';
 
-export default async function (el, { sorgu }) {
-  let sekme = ['sohbetler', 'arkadaslar', 'istekler'].includes(sorgu.get('sekme')) ? sorgu.get('sekme') : 'sohbetler';
+// yan: bilgisayarda soldaki panel olarak çalışır (sağda sohbet açıkken de kalır)
+export default async function (el, { sorgu, yan = false }) {
+  const SEKMELER = ['sohbetler', 'arkadaslar', 'istekler'];
+  let sekme = SEKMELER.includes(sorgu.get('sekme')) ? sorgu.get('sekme') : 'sohbetler';
+  let aktifId = null; // sağda açık olan sohbet (sadece panel modunda)
   let arama = '';
   let arkadasVeri = null;
   let arsivAcik = false;
@@ -39,6 +42,8 @@ export default async function (el, { sorgu }) {
       ustEl.innerHTML = sekme === 'sohbetler'
         ? ustBar({ baslik: 'NaberApp', marka: true })
         : ustBar({ baslik: sekme === 'istekler' ? 'İstekler ve davetler' : 'Yeni sohbet', geri: '/naberapp', menu: false });
+      // Panel modunda geri, sağdaki sohbeti kapatmadan sadece listeye döner
+      if (yan) ustEl.querySelector('a.ust-btn[href="/naberapp"]')?.setAttribute('data-sekme', 'sohbetler');
     }
     if (sekme === 'sohbetler') {
       filtreEl.classList.remove('gizli');
@@ -68,7 +73,7 @@ export default async function (el, { sorgu }) {
     const satir = (s) => {
       const sessiz = (s.sessiz_bitis || 0) > now;
       const okunmamis = s.okunmamis || 0;
-      return `<a class="sohbet-satir ${okunmamis ? 'okunmamis' : ''}" href="/naberapp/s/${encodeURIComponent(s.id)}" data-sohbet="${e(s.id)}">
+      return `<a class="sohbet-satir ${okunmamis ? 'okunmamis' : ''}" href="/naberapp/s/${encodeURIComponent(s.id)}" data-sohbet="${e(s.id)}" ${s.id === aktifId ? 'aria-current="true"' : ''}>
         ${s.tip === 'kendime' ? kisiAvatar(ben) : sohbetAvatar(s)}
         <span class="metinler">
           <span class="ust"><b class="tasma">${e(s.ad || 'Sohbet')}</b>${s.tip === 'birebir' && s.karsi ? rozet(s.karsi.plan) : ''}
@@ -199,12 +204,26 @@ export default async function (el, { sorgu }) {
   function sekmeyeGec(yeni) {
     if (yeni === sekme) return;
     sekme = yeni;
-    const yol = sekme === 'sohbetler' ? '/naberapp' : `/naberapp?sekme=${sekme}`;
-    history.pushState({}, '', yol);
+    if (!yan) history.pushState({}, '', sekme === 'sohbetler' ? '/naberapp' : `/naberapp?sekme=${sekme}`);
     el.querySelector('[data-ara]').value = '';
     arama = '';
-    window.scrollTo(0, 0);
+    if (yan) el.scrollTop = 0;
+    else window.scrollTo(0, 0);
     ciz();
+  }
+
+  // Panel modunda yönlendirici açık sohbeti ve istenen sekmeyi bildirir
+  if (yan) {
+    el.yanApi = {
+      rota({ sekme: istenen, aktif }) {
+        if (aktif !== undefined && aktif !== aktifId) {
+          aktifId = aktif;
+          if (aktif && sekme !== 'sohbetler') sekmeyeGec('sohbetler'); // sohbet açılınca liste sohbetlere döner
+          else if (sekme === 'sohbetler') cizSohbetler();
+        }
+        if (istenen !== undefined) sekmeyeGec(SEKMELER.includes(istenen) ? istenen : 'sohbetler');
+      },
+    };
   }
 
   async function ciz() {

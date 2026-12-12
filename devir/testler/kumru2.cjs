@@ -92,7 +92,7 @@ class Ist {
   ok(await p.locator('.kumru-cevap').last().locator('b', { hasText: 'Normal' }).count() === 1, 'kalın yazı çizildi');
   ok(!(await p.locator('.kumru-cevap').last().textContent()).includes('**'), 'yıldızlar görünmüyor');
 
-  const [fc] = await Promise.all([p.waitForEvent('filechooser'), (async () => { await p.click('#atac'); await p.click('dialog [data-k=galeri]'); })()]);
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), (async () => { await p.click('#atac'); await p.click('.acilir.yukari [role=menuitem]:has-text("Fotoğraf")'); })()]);
   await fc.setFiles({ name: 'f.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
   await p.waitForSelector('#foto-onizleme:not(.gizli) img');
   await p.fill('#soru', 'bu ne');
@@ -110,7 +110,7 @@ class Ist {
   await p.waitForSelector('[data-planli-ac]:not(.gizli)');
   ok((await p.textContent('[data-planli-ac]')).includes('1 tarihli mesaj'), 'çubukta 1 tarihli mesaj');
   await p.click('[data-ekler]');
-  await p.click('dialog .ek-oge[data-cip=zamanla]');
+  await p.click('.acilir.yukari [role=menuitem]:has-text("Tarihli mesaj")');
   await p.fill('dialog [name=metin]', 'Unutma: maç 20:00');
   await p.click('dialog [data-z] >> nth=0');
   await p.screenshot({ path: `${OUT}/3-zamanla.png` });

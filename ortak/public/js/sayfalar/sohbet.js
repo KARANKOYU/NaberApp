@@ -445,30 +445,17 @@ export default async function (el, { param }) {
     f.classList.toggle('bos', kayitVar && !ta.value.trim() && !duzenlenen);
   }
 
-  // ------------------------------------------------------------ ataç menüsü (WhatsApp'taki gibi renkli daireler)
-  function ekMenusu() {
+  // ------------------------------------------------------------ ataç menüsü: düğmenin üstünde açılır (WhatsApp gibi)
+  function ekMenusu(capa) {
     const p = durum.limitler || {};
-    const ogeler = [
-      ['foto', 'resim', 'Galeri', '#7f66ff'],
-      ['kamera', 'kamera', 'Kamera', '#ff2e74'],
-      ['dosya', 'dosya', `Belge${p.dosya ? '' : ' 🔒'}`, '#5157ae'],
-      ['anket', 'grafik', 'Anket', '#02a698'],
-      durum.ozellikler?.gif ? ['gif', null, 'GIF', '#ffbc38'] : null,
-      s.tip !== 'genel' ? ['zamanla', 'saat', 'Tarihli mesaj', '#0795dc'] : null,
-    ].filter(Boolean);
-    const m = modal(`<div class="ek-izgara">${ogeler.map(([k, ik, ad, renk]) => `
-      <button class="ek-oge" data-cip="${k}" data-kapat><span class="daire" style="background:${renk}">${ik ? ikon(ik, 26) : '<b class="gif-yazi" style="color:#fff">GIF</b>'}</span>${ad}</button>`).join('')}</div>`);
-    m.el.addEventListener('click', async (ev) => {
-      const b = ev.target.closest('[data-cip]');
-      if (!b) return;
-      const k = b.dataset.cip;
-      if (k === 'foto') { const f = await dosyaSec('image/*'); if (f) gorselGonder(f); }
-      if (k === 'kamera') { const f = await dosyaSec('image/*', 'environment'); if (f) gorselGonder(f); }
-      if (k === 'gif') gifSecici();
-      if (k === 'anket') anketOlustur();
-      if (k === 'dosya') dosyaGonder();
-      if (k === 'zamanla') zamanlaModal();
-    });
+    acilirMenu(capa, [
+      { ad: 'Fotoğraf', ikon: 'resim', renk: '#7f66ff', fn: async () => { const f = await dosyaSec('image/*'); if (f) gorselGonder(f); } },
+      { ad: 'Kamera', ikon: 'kamera', renk: '#ff2e74', fn: async () => { const f = await dosyaSec('image/*', 'environment'); if (f) gorselGonder(f); } },
+      { ad: `Belge${p.dosya ? '' : ' 🔒'}`, ikon: 'dosya', renk: '#5157ae', fn: () => dosyaGonder() },
+      { ad: 'Anket', ikon: 'grafik', renk: '#02a698', fn: () => anketOlustur() },
+      durum.ozellikler?.gif ? { ad: 'GIF', ikonHtml: '<b class="gif-yazi">GIF</b>', renk: '#ffbc38', fn: () => gifSecici() } : null,
+      s.tip !== 'genel' ? { ad: 'Tarihli mesaj', ikon: 'saat', renk: '#0795dc', fn: () => zamanlaModal() } : null,
+    ], { yukari: true });
   }
 
   // ------------------------------------------------------------ tarihli mesaj
@@ -1342,7 +1329,7 @@ export default async function (el, { param }) {
       yazmaEl.querySelector('[data-bahis]').classList.add('gizli');
       return;
     }
-    if (t.closest('[data-ekler]')) return ekMenusu();
+    if (t.closest('[data-ekler]')) return ekMenusu(t.closest('[data-ekler]'));
     if (t.closest('[data-planli-ac]')) return planliListesi();
     if (t.closest('[data-sohbet-menu]')) return sohbetMenusu(t.closest('[data-sohbet-menu]'));
     const cip = t.closest('[data-cip]');

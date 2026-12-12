@@ -49,7 +49,8 @@ MESAJ TÜRLERİ
 - Tek gösterimlik: fotoğraf/video ya da sesli mesaj (tek dinlemelik) gönderilebilir.
 - Anket: 2-10 seçenek, tek ya da çoklu seçim. 30 gün sonra soru ve oylar silinir, sohbette "Anket sona erdi" kalır.
 - GIF gönderme ve beğendiğin GIF'leri kaydetme (☆). Klavyeden GIF/görsel yapıştırınca da gönderilir.
-- Yazı kutusundaki ataç: Galeri, Kamera, Belge, Anket, GIF, Tarihli mesaj (Genel sohbette tarihli mesaj yok). Yanındaki kamera düğmesi direkt fotoğraf çeker.
+- Yazı kutusundaki ataç: üstünde küçük bir menü açılır: Fotoğraf, Kamera, Belge, Anket, GIF, Tarihli mesaj (Genel sohbette tarihli mesaj yok). Yanındaki kamera düğmesi direkt fotoğraf çeker.
+- Bilgisayarda (geniş ekranda) WhatsApp Web gibi: solda sohbet listesi, sağda açık sohbet; Sohbetler/Testler/Çıkartma menüsü sol kenarda.
 - Tarihli mesaj: ataç → "Tarihli mesaj", mesajı ve zamanı seç ("1 saat sonra", "Yarın 09:00" gibi hazır seçenekler de var). En erken 1 dakika, en geç 7 gün sonrası; aynı anda en fazla 20 bekleyen tarihli mesaj. Bekleyenler sohbetin üstündeki "N tarihli mesaj" çubuğunda görünür, oradan iptal edilir. Zamanı gelince normal mesaj olarak gider.
 - Mesaj biçimleri (WhatsApp gibi): *kalın*, _italik_, ~üstü çizili~, \`kod\`, \`\`\`kod bloğu\`\`\`; satır başında "> " alıntı, "- " liste. Mesaj en fazla 4000 karakter; sınıra yaklaşınca kalan karakter görünür. Uzun mesajlar kısaltılır, "Devamını oku" ile açılır. Sohbetin sağ üstündeki ⋮ menüsü: kişi/grup bilgisi, mesaj seç, tema.
 - Fotoğraf herkes gönderir (cihazda küçültülür). Dosya (Belge) göndermek (en fazla 2 MB) Premium.

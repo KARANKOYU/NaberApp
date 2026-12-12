@@ -48,6 +48,35 @@ const ROTALAR = [
 let temizle = null;
 let gecis = 0;
 
+// Bilgisayar (geniş ekran): WhatsApp Web gibi solda sohbet listesi, sağda açık sohbet
+const masaustu = matchMedia('(min-width: 1000px)');
+const IKI_PANEL = new Set(['naberapp', 'sohbet', 'sohbetBilgi', 'yeniGrup', 'notlar', 'kumru']);
+let yan = null; // soldaki liste: { temizle }
+
+async function yanAyarla(acik, sorgu) {
+  const yanEl = document.getElementById('yan');
+  document.body.classList.toggle('iki-panel', acik);
+  if (!acik) {
+    if (yan) {
+      try { yan.temizle?.(); } catch { /* */ }
+      yan = null;
+      yanEl.innerHTML = '';
+      delete yanEl.yanApi;
+    }
+    return;
+  }
+  if (yan) return;
+  yan = { temizle: null };
+  const mod = await sayfalar.naberapp();
+  const t = await mod.default(yanEl, { sorgu, yan: true });
+  if (yan) yan.temizle = typeof t === 'function' ? t : null;
+  else if (typeof t === 'function') t();
+}
+masaustu.addEventListener('change', () => yukle());
+
+const BOS_PANEL = `<div class="bos-panel"><div class="ikon-buyuk">${ikon('sohbet', 40)}</div>
+  <h2>NaberApp</h2><p>Soldan bir sohbet seç ya da yeni sohbet başlat.</p></div>`;
+
 export async function oturumYenile() {
   const r = await api('/api/ben');
   durum.ben = r.user;
@@ -76,7 +105,7 @@ function menuCiz(aktif) {
     ['cikartma', '/cikartma', 'cikartma', 'Çıkartma'],
   ];
   nav.innerHTML = `<div class="ic-menu">${ogeler.map(([k, href, ik, ad]) => `
-    <a href="${href}" ${aktif === k ? 'aria-current="page"' : ''}><span class="nav-ikon">${ikon(ik, 22)}</span>${ad}${
+    <a href="${href}" title="${ad}" ${aktif === k ? 'aria-current="page"' : ''}><span class="nav-ikon">${ikon(ik, 22)}</span><span class="nav-ad">${ad}</span>${
   k === 'naberapp' && durum.rozetler?.naberapp ? `<span class="sayac-rozet">${durum.rozetler.naberapp}</span>` : ''}</a>`).join('')}</div>`;
 }
 export function menuYenile() { menuCiz(durum.aktifMenu); }
@@ -109,13 +138,31 @@ async function yukle() {
     history.replaceState({}, '', eslesen.ek.hedef);
     return yukle();
   }
-  durum.aktifMenu = eslesen.menu;
-  menuCiz(eslesen.sayfa === 'giris' ? false : eslesen.menu);
+  const sorgu = new URLSearchParams(location.search);
+  const ikiPanel = masaustu.matches && !!durum.ben && IKI_PANEL.has(eslesen.sayfa);
+  durum.aktifMenu = ikiPanel ? 'naberapp' : eslesen.menu;
+  menuCiz(eslesen.sayfa === 'giris' ? false : durum.aktifMenu);
+  try {
+    await yanAyarla(ikiPanel, sorgu);
+  } catch (err) {
+    console.error(err);
+  }
+  if (benimGecis !== gecis) return;
+  if (ikiPanel) {
+    senkron.modAyarla('liste'); // sohbet ekranı açılınca kendi modunu ayarlar
+    const yanApi = document.getElementById('yan').yanApi;
+    if (eslesen.sayfa === 'naberapp') {
+      yanApi?.rota({ sekme: sorgu.get('sekme'), aktif: null });
+      el.innerHTML = BOS_PANEL;
+      return;
+    }
+    yanApi?.rota({ aktif: ['sohbet', 'sohbetBilgi'].includes(eslesen.sayfa) ? eslesen.param[0] : null });
+  }
   const mod = await sayfalar[eslesen.sayfa]();
   if (benimGecis !== gecis) return;
   window.scrollTo(0, 0);
   try {
-    const t = await mod.default(el, { param: eslesen.param, ...eslesen.ek, sorgu: new URLSearchParams(location.search) });
+    const t = await mod.default(el, { param: eslesen.param, ...eslesen.ek, sorgu });
     if (benimGecis === gecis) temizle = typeof t === 'function' ? t : null;
     else if (typeof t === 'function') t();
   } catch (err) {

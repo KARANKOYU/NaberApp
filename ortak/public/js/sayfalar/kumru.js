@@ -303,16 +303,13 @@ export default async function kumru(el) {
       toast('Fotoğraf açılamadı');
     }
   }
-  function ekMenusu() {
-    const m = modal(`<div class="ek-izgara">
-      <button class="ek-oge" data-k="galeri" data-kapat><span class="daire" style="background:#7f66ff">${ikon('resim', 26)}</span>Galeri</button>
-      <button class="ek-oge" data-k="kamera" data-kapat><span class="daire" style="background:#ff2e74">${ikon('kamera', 26)}</span>Kamera</button>
-    </div>
-    <p class="soluk kucuk-yazi orta" style="margin:4px 0 0">Kumru fotoğrafa bakıp cevap verir. Kişileri tanımaz.</p>`);
-    m.el.addEventListener('click', (ev) => {
-      const b = ev.target.closest('[data-k]');
-      if (b) fotoSec(b.dataset.k === 'kamera');
-    });
+  // Ataç: düğmenin üstünde açılan menü (sohbet ekranındakiyle aynı)
+  function ekMenusu(ev) {
+    acilirMenu(ev.currentTarget, [
+      { ad: 'Fotoğraf', ikon: 'resim', renk: '#7f66ff', fn: () => fotoSec(false) },
+      { ad: 'Kamera', ikon: 'kamera', renk: '#ff2e74', fn: () => fotoSec(true) },
+      { not: 'Kumru fotoğrafa bakıp cevap verir. Kişileri tanımaz.' },
+    ], { yukari: true });
   }
 
   let bekliyor = false;

@@ -12,7 +12,8 @@
 
 | Kumru araçları ve mesaj ayarları (Enes'in isteği, `iletisim/005`): tarihli mesaj (Kumru + ataç), Kumru'ya fotoğraf, markdown, WhatsApp biçimleri, onay kartlı araçlar (tema/yazı boyutu, sayfa, sessize alma, alarm, telefon ayarı, seçenekli soru), yazı boyutu ayarı, mesaj sınırı 4000 + sayaç + "Devamını oku", kılavuz bölümleri, model sırası | ✓ | **8788'de denenmedi** (migration yok) | 21414ec, bu commit |
 | Tek kullanımlık giriş linki (Enes'in isteği, `iletisim/006`): admin panelinden link, `/g/<token>` onay ekranı, migration 007/0007 | ✓ | migration yazıldı, **8788'de denenmedi** | 441e536 |
-| Kayıt linki (Enes'in isteği, `iletisim/007`): arkadaşlar `/k/<token>` ile kendi hesabını açar, admin kapatır, kişi sınırı; migration 008/0008 | ✓ | migration yazıldı, **8788'de denenmedi** | bu commit |
+| Kayıt linki (Enes'in isteği, `iletisim/007`): arkadaşlar `/k/<token>` ile kendi hesabını açar, admin kapatır, kişi sınırı; migration 008/0008 | ✓ | migration yazıldı, **8788'de denenmedi** | 3fd0a8c |
+| Bilgisayar düzeni (WhatsApp Web gibi iki panel, sol kenar menüsü), ataç menüsü düğmenin üstünde açılıyor, telefonda boyutlar sıkılaştı (Enes: "pc versiyonu olsun", "çok yer kaplıyor", "ataç dropup değil") | ✓ | aynı istemci kodu | bu commit |
 
 - Bütün testler iki versiyonda da geçti (bkz. [`calistirma-test.md`](calistirma-test.md)).
 - `iletisim/002-code-rapor.md` 001'in raporu.

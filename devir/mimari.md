@@ -191,3 +191,9 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
 - **Plan kartları:** `hakKart(veri)` plana göre metin yazar: normal → Premium'u, premium → Kral'ı önerir, kral → öneri yok.
 - **Kumru metni:** yeni özellik eklendiğinde `kumru.js` → `UYGULAMA_BILGISI`'nde ilgili bölüme 1-2 satır ekle, `OZELLIK_LISTESI`'ne adını yaz, gerekiyorsa `ANAHTARLAR`'a anahtar kelime ekle. Kumru'nun bildiği tek kaynak orası.
 - **Yazı boyutu:** `ui.js` → `yaziBoyutuUygula()`; `<html data-yazi>` ve CSS `--mesaj-yazi`. `index.html` açılışta localStorage'dan uygular.
+- **Bilgisayar düzeni (≥1000 px, WhatsApp Web gibi):** `app.js` → `masaustu` (matchMedia) ve `IKI_PANEL` (naberapp, sohbet, sohbetBilgi, yeniGrup, notlar, kumru).
+  - Bu sayfalarda `body.iki-panel`: sohbet listesi (`naberapp.js`, `yan: true`) soldaki `#yan` paneline bir kez kurulur ve sayfa değişince silinmez; sayfa sağda `#app`'e çizilir. `/naberapp` sağda "bir sohbet seç" paneli gösterir.
+  - Liste panel modunda sekme değiştirirken geçmişe yazmaz; yönlendirici `#yan.yanApi.rota({ sekme, aktif })` ile açık sohbeti (vurgu) ve sekmeyi bildirir. Sohbet açılınca liste "Sohbetler"e döner.
+  - Alt menü sol kenarda dikey menü olur (`#altmenu`, yazılar gizli, `title` ipucu). Diğer sayfalar ortada en fazla 760 px.
+  - Ekran genişliği eşiği geçince `yukle()` baştan çizer. Test: `devir/testler/masaustu.cjs`.
+- **Açılır menü:** `acilirMenu(capa, ogeler, { yukari })`. `yukari: true` düğmenin üstünde açılır ve ekrandan taşmaz (ataç menüsü: `sohbet.js`, `kumru.js`). Öğe alanları: `ad`, `ikon` ya da `ikonHtml`, `renk`, `href` ya da `fn`, `tehlike`; `{ not }` tıklanmayan açıklama satırıdır.

@@ -49,6 +49,7 @@ async function kullanicilar(kutu) {
   kutu.innerHTML = `
     <div class="yigin">
       <button class="btn tam" id="yeni">${ikon('arti', 20)} Yeni hesap oluştur</button>
+      <div id="kayit-linki"></div>
       <label class="arama">${ikon('ara', 20)}<input id="ara" placeholder="Ad veya kullanıcı adı ara" aria-label="Kullanıcı ara"></label>
       <div id="liste"></div>
     </div>`;
@@ -59,13 +60,14 @@ async function kullanicilar(kutu) {
       <button class="liste-satir" data-id="${e(u.id)}">
         ${avatar(u)}
         <span class="metinler"><b>${e(u.ad)} ${e(u.soyad)} ${rozet(u.plan)} ${u.admin ? '<span class="rozet admin">ADMİN</span>' : ''} ${u.askida ? '<span class="rozet askida">ASKIDA</span>' : ''}</b>
-        <span>@${e(u.kullanici_adi)} · ${u.test_sayisi} test · kod ${e(u.arkadas_kodu)}</span></span>
+        <span>@${e(u.kullanici_adi)} · ${u.test_sayisi} test · kod ${e(u.arkadas_kodu)}${u.linkle ? ' · linkle katıldı' : ''}</span></span>
         <span class="ok">${ikon('ok', 20)}</span>
       </button>`).join('');
   };
   ciz();
   kutu.querySelector('#ara').oninput = (ev) => ciz(ev.target.value);
   kutu.querySelector('#yeni').onclick = () => yeniKullanici(kutu);
+  kayitLinkiCiz(kutu.querySelector('#kayit-linki'));
   kutu.querySelector('#liste').onclick = (ev) => {
     const b = ev.target.closest('[data-id]');
     if (b) kullaniciDuzenle(kutu, r.kullanicilar.find((u) => u.id === b.dataset.id));
@@ -84,6 +86,61 @@ function bilgileriGoster(baslik, kadi, sifre, kisi = null) {
   m.el.querySelector('[data-kopya]').onclick = () => kopyala(metin);
   m.el.querySelector('[data-glink]')?.addEventListener('click', () => { m.kapat(); girisLinkiVer(kisi); });
   return m;
+}
+
+// Kayıt linki: arkadaşlar kendi hesabını açar; yönetici istediği an kapatır
+async function kayitLinkiCiz(yer) {
+  let r;
+  try { r = await api('/api/admin/kayit-linki'); } catch (err) { yer.innerHTML = `<p class="soluk">${e(err.message)}</p>`; return; }
+  const l = r.link;
+  if (!l) {
+    yer.innerHTML = `<button class="btn tam ikincil" data-kl-ac>${ikon('kisiEkle', 20)} Kayıt linki aç</button>`;
+    yer.querySelector('[data-kl-ac]').onclick = () => kayitLinkiAc(yer);
+    return;
+  }
+  const link = `${location.origin}/k/${l.token}`;
+  const yazi = `Uygulamaya katıl! Bu linke bas, kendi hesabını aç: ${link}`;
+  const doldu = l.sinir !== null && l.kullanilan >= l.sinir;
+  yer.innerHTML = `
+    <div class="kart yigin kucuk kayit-linki-kart">
+      <b>${doldu ? 'Kayıt linki doldu' : 'Kayıt linki açık'}</b>
+      <span class="soluk kucuk-yazi">${l.kullanilan} kişi katıldı${l.sinir !== null ? ` · sınır ${l.sinir}` : ' · sınır yok'}. Linke basan herkes hesap açabilir; işin bitince kapat.</span>
+      <div class="kart ince" style="word-break:break-all;font-family:monospace">${e(link)}</div>
+      <div class="satir" style="gap:8px;flex-wrap:wrap">
+        ${navigator.share ? `<button class="btn esnek" data-kl-paylas>${ikon('paylas', 18)} Paylaş</button>` : ''}
+        <button class="btn esnek ${navigator.share ? 'ikincil' : ''}" data-kl-kopya>${ikon('kopyala', 18)} Kopyala</button>
+        <button class="btn esnek tehlike" data-kl-kapat>Kapat</button>
+      </div>
+    </div>`;
+  yer.querySelector('[data-kl-kopya]').onclick = () => kopyala(yazi, 'Link kopyalandı');
+  yer.querySelector('[data-kl-paylas]')?.addEventListener('click', () => navigator.share({ text: yazi }).catch(() => {}));
+  yer.querySelector('[data-kl-kapat]').onclick = async () => {
+    if (!(await onay('Kayıt linki kapatılsın mı? Linkle artık kimse hesap açamaz; açılmış hesaplar kalır.', { evet: 'Kapat', tehlike: true }))) return;
+    try { await api('/api/admin/kayit-linki', { method: 'DELETE' }); toast('Kayıt linki kapatıldı'); kayitLinkiCiz(yer); } catch (err) { toast(err.message); }
+  };
+}
+
+function kayitLinkiAc(yer) {
+  const m = modal(`
+    <h2>Kayıt linki aç</h2>
+    <p class="soluk" style="margin:0">Linke basan kişi kendi adını, kullanıcı adını ve şifresini yazıp hesap açar (Normal plan). İstediğin an kapatırsın.</p>
+    <form class="yigin" id="f">
+      <label class="alan"><span>En fazla kaç kişi? (boş bırakırsan sınır yok)</span>
+        <input class="girdi" name="sinir" type="number" min="1" max="100" value="10" inputmode="numeric"></label>
+      <div class="hata-kutu gizli" id="h"></div>
+      <button class="btn tam">Linki aç</button>
+    </form>`);
+  m.el.querySelector('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const s = ev.target.sinir.value.trim();
+    try {
+      await api('/api/admin/kayit-linki', { method: 'POST', body: { sinir: s ? Number(s) : null } });
+      m.kapat();
+      kayitLinkiCiz(yer);
+    } catch (err) {
+      const h = m.el.querySelector('#h'); h.textContent = err.message; h.classList.remove('gizli');
+    }
+  };
 }
 
 // Tek kullanımlık giriş linki: kişi basınca kendi cihazında "giriş yapılsın mı?" sorulur

@@ -1,4 +1,4 @@
-import { hata, metin, simdi, yeniId, jsonOku, tamsayi, GUN } from '../yardimci.js';
+import { hata, metin, simdi, yeniId, jsonOku, tamsayi, GUN, rastgele } from '../yardimci.js';
 import { adminGerekli, kullaniciAdiDogrula, sifreDogrula, benzersizKod, girisLinkiOlustur } from '../oturum.js';
 import { PLANLAR, SINIRLAR } from '../../public/js/planlar.js';
 import { testSil, testDosyalari, dosyaSuresiAyarla, sonucOlustur, testGetir, testOzeti, yerTutucular } from './testler.js';
@@ -11,6 +11,26 @@ const RENK = /^#[0-9a-fA-F]{6}$/;
 function planDogrula(p) {
   if (!PLAN_ADLARI.includes(p)) throw hata(400, 'Geçersiz plan');
   return p;
+}
+
+// Yeni hesap (yönetici panelinden ya da kayıt linkinden). Kullanıcı adı alınmışsa 409.
+export async function hesapOlustur(c, { ad, soyad, kadi, sifre, plan, kayitLinkId = null }) {
+  const alinmis = hata(409, 'Bu kullanıcı adı alınmış, başka bir tane dene');
+  if (await c.db.get('SELECT 1 AS x FROM users WHERE kullanici_adi = $1', [kadi])) throw alinmis;
+  const id = yeniId();
+  try {
+    await c.db.run(
+      `INSERT INTO users (id, ad, soyad, kullanici_adi, sifre_hash, plan, arkadas_kodu, olusturma, kayit_link_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, ad, soyad, kadi, await c.env.sifre.hashle(sifre), plan, await benzersizKod(c.db), simdi(), kayitLinkId],
+    );
+  } catch (err) {
+    // Aynı anda aynı adı alan iki kişi: benzersizlik hatası
+    if (await c.db.get('SELECT 1 AS x FROM users WHERE kullanici_adi = $1', [kadi])) throw alinmis;
+    throw err;
+  }
+  await genelEkle(c.db, id);
+  return id;
 }
 
 async function kullaniciSatiri(c, id) {
@@ -43,11 +63,13 @@ export const rotalar = [
   ['GET', '/api/admin/kullanicilar', async (c) => {
     adminGerekli(c);
     const rows = await c.db.all(
-      `SELECT u.id, u.ad, u.soyad, u.kullanici_adi, u.plan, u.admin, u.askida, u.arkadas_kodu, u.isim_rengi, u.olusturma, u.son_gorulme,
+      `SELECT u.id, u.ad, u.soyad, u.kullanici_adi, u.plan, u.admin, u.askida, u.arkadas_kodu, u.isim_rengi, u.olusturma, u.son_gorulme, u.kayit_link_id,
               (SELECT COUNT(*) FROM tests t WHERE t.user_id = u.id) AS test_sayisi
        FROM users u ORDER BY u.olusturma DESC`,
     );
-    return { kullanicilar: rows.map((r) => ({ ...r, admin: !!r.admin, askida: !!r.askida, test_sayisi: Number(r.test_sayisi) })) };
+    return {
+      kullanicilar: rows.map(({ kayit_link_id: kl, ...r }) => ({ ...r, admin: !!r.admin, askida: !!r.askida, linkle: !!kl, test_sayisi: Number(r.test_sayisi) })),
+    };
   }],
 
   ['POST', '/api/admin/kullanicilar', async (c) => {
@@ -58,15 +80,7 @@ export const rotalar = [
     const soyad = metin(b.soyad, SINIRLAR.isim, { bos: true, alan: 'Soyad' });
     const sifre = sifreDogrula(b.sifre);
     const plan = planDogrula(b.plan || 'normal');
-    if (await c.db.get('SELECT 1 AS x FROM users WHERE kullanici_adi = $1', [kadi])) throw hata(409, 'Bu kullanıcı adı alınmış');
-    const id = yeniId();
-    await c.db.run(
-      `INSERT INTO users (id, ad, soyad, kullanici_adi, sifre_hash, plan, arkadas_kodu, olusturma)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, ad, soyad, kadi, await c.env.sifre.hashle(sifre), plan, await benzersizKod(c.db), simdi()],
-    );
-    await genelEkle(c.db, id);
-    return { id };
+    return { id: await hesapOlustur(c, { ad, soyad, kadi, sifre, plan }) };
   }],
 
   ['PUT', '/api/admin/kullanicilar/:id', async (c) => {
@@ -101,6 +115,32 @@ export const rotalar = [
     const sifre = sifreDogrula(b.sifre);
     await c.db.run('UPDATE users SET sifre_hash = $1 WHERE id = $2', [await c.env.sifre.hashle(sifre), u.id]);
     await c.db.run('DELETE FROM sessions WHERE user_id = $1', [u.id]);
+    return { ok: true };
+  }],
+
+  // Kayıt linki: tek açık link olur; yenisi açılınca eskisi kapanır.
+  ['GET', '/api/admin/kayit-linki', async (c) => {
+    adminGerekli(c);
+    const l = await c.db.get('SELECT token, sinir, kullanilan, olusturma FROM kayit_linkleri WHERE acik = 1 ORDER BY olusturma DESC LIMIT 1');
+    return { link: l ? { token: l.token, sinir: l.sinir === null ? null : Number(l.sinir), kullanilan: Number(l.kullanilan), olusturma: Number(l.olusturma) } : null };
+  }],
+
+  ['POST', '/api/admin/kayit-linki', async (c) => {
+    const ben = adminGerekli(c);
+    const b = await c.body();
+    const sinir = b.sinir === null || b.sinir === undefined || b.sinir === '' ? null : tamsayi(b.sinir, { min: 1, max: 100, alan: 'Kişi sınırı' });
+    const token = rastgele(24);
+    const olusturma = simdi();
+    await c.db.batch([
+      { sql: 'UPDATE kayit_linkleri SET acik = 0 WHERE acik = 1', params: [] },
+      { sql: 'INSERT INTO kayit_linkleri (id, token, olusturan_id, sinir, kullanilan, acik, olusturma) VALUES ($1, $2, $3, $4, 0, 1, $5)', params: [yeniId(), token, ben.id, sinir, olusturma] },
+    ]);
+    return { link: { token, sinir, kullanilan: 0, olusturma } };
+  }],
+
+  ['DELETE', '/api/admin/kayit-linki', async (c) => {
+    adminGerekli(c);
+    await c.db.run('UPDATE kayit_linkleri SET acik = 0 WHERE acik = 1', []);
     return { ok: true };
   }],
 

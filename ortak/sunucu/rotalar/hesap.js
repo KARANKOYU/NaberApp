@@ -3,6 +3,7 @@ import {
   oturumAc, oturumKapat, girisGerekli, kullaniciAdiDogrula, sifreDogrula, adminSifresiMi, girisLinkiGecerliMi, girisLinkiId,
 } from '../oturum.js';
 import { sinirAsildiMi, say } from '../sinir.js';
+import { hesapOlustur } from './admin.js';
 import { planBilgi, SINIRLAR } from '../../public/js/planlar.js';
 import { ozellikler } from './ai.js';
 
@@ -33,9 +34,17 @@ export function benBilgisi(u) {
 const linkSiniri = async (c) => {
   if (await sinirAsildiMi(c, `glink:${c.ip}`, 30, 15 * DAKIKA)) throw hata(429, 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
 };
-const linkHatasi = async (c) => {
+const linkHatasi = async (c, mesaj = 'Bu link geçersiz, süresi dolmuş ya da kullanılmış') => {
   await say(c, `glink:${c.ip}`, 15 * DAKIKA);
-  throw hata(404, 'Bu link geçersiz, süresi dolmuş ya da kullanılmış');
+  throw hata(404, mesaj);
+};
+
+// Kayıt linki: açık ve dolmamışsa kişi kendi hesabını açar (Normal plan)
+const KAYIT_KAPALI = 'Bu kayıt linki kapalı ya da dolu. Seni davet edene yeni link sor';
+const kayitLinkiBul = async (c, t) => {
+  if (typeof t !== 'string' || !/^[A-Za-z0-9]{24}$/.test(t)) return null;
+  const l = await c.db.get('SELECT id, sinir, kullanilan FROM kayit_linkleri WHERE token = $1 AND acik = 1', [t]);
+  return l && (l.sinir === null || Number(l.kullanilan) < Number(l.sinir)) ? l : null;
 };
 
 export const rotalar = [
@@ -102,6 +111,45 @@ export const rotalar = [
     // Bu cihazda başka bir hesap açıksa onun oturumu kapanır
     if (c.user?.oturum_id) await c.db.run('DELETE FROM sessions WHERE id = $1', [c.user.oturum_id]);
     await oturumAc(c, u.id);
+    return { user: benBilgisi(u), limitler: planBilgi(u.plan) };
+  }],
+
+  ['GET', '/api/kayit-linki/:token', async (c) => {
+    await linkSiniri(c);
+    if (!(await kayitLinkiBul(c, c.params.token))) await linkHatasi(c, KAYIT_KAPALI);
+    return { ben: c.user ? { ad: c.user.ad, kullanici_adi: c.user.kullanici_adi } : null };
+  }],
+
+  ['POST', '/api/kayit-linki/:token', async (c) => {
+    await linkSiniri(c);
+    // Aynı ağdan (ör. okul Wi-Fi'si) saatte en fazla 20 yeni hesap; yanlış yazılan denemeler sayılmaz
+    if (await sinirAsildiMi(c, `kayit:${c.ip}`, 20, 60 * DAKIKA)) throw hata(429, 'Bu ağdan bir saatte çok fazla hesap açıldı. Biraz sonra tekrar dene.');
+    const t = c.params.token;
+    if (!(await kayitLinkiBul(c, t))) await linkHatasi(c, KAYIT_KAPALI);
+    const b = await c.body();
+    const ad = metin(b.ad, SINIRLAR.isim, { alan: 'Ad' });
+    const soyad = metin(b.soyad, SINIRLAR.isim, { bos: true, alan: 'Soyad' });
+    const kadi = kullaniciAdiDogrula(b.kullanici_adi);
+    const sifre = sifreDogrula(b.sifre);
+    if (await c.db.get('SELECT 1 AS x FROM users WHERE kullanici_adi = $1', [kadi])) throw hata(409, 'Bu kullanıcı adı alınmış, başka bir tane dene');
+    // Yer ayır (atomik): bu arada kapandıysa ya da dolduysa hesap açılmaz
+    const l = await c.db.get(
+      `UPDATE kayit_linkleri SET kullanilan = kullanilan + 1
+        WHERE token = $1 AND acik = 1 AND (sinir IS NULL OR kullanilan < sinir) RETURNING id`,
+      [t],
+    );
+    if (!l) await linkHatasi(c, KAYIT_KAPALI);
+    let id;
+    try {
+      id = await hesapOlustur(c, { ad, soyad, kadi, sifre, plan: 'normal', kayitLinkId: l.id });
+    } catch (err) {
+      await c.db.run('UPDATE kayit_linkleri SET kullanilan = kullanilan - 1 WHERE id = $1', [l.id]);
+      throw err;
+    }
+    await say(c, `kayit:${c.ip}`, 60 * DAKIKA);
+    if (c.user?.oturum_id) await c.db.run('DELETE FROM sessions WHERE id = $1', [c.user.oturum_id]);
+    await oturumAc(c, id);
+    const u = await c.db.get('SELECT * FROM users WHERE id = $1', [id]);
     return { user: benBilgisi(u), limitler: planBilgi(u.plan) };
   }],
 

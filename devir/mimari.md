@@ -99,6 +99,11 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
   - `GET /api/giris-linki/:token` kime ait olduğunu söyler, linki harcamaz (WhatsApp önizlemesi linki yakmasın). `POST` `DELETE ... RETURNING` ile atomik harcar ve oturum açar; cihazda başka hesap açıksa onun oturumu silinir.
   - Sadece geçersiz denemeler sayılır: IP başına 15 dakikada 30 (`glink:<ip>`).
   - Sayfa `sayfalar/girisLinki.js`: "… olarak giriş yapılsın mı?" onayı. Başka hesaptan geçilirse eski hesabın cihazdaki deposu silinir, sonra tam yenileme.
+- **Kayıt linki:** arkadaşlar kendi hesabını açar (Normal plan), admin istediği an kapatır. Aynı anda tek açık link olur.
+  - Admin: `GET/POST/DELETE /api/admin/kayit-linki` (POST `{sinir: 1-100 | null}` yeni link açar, eskisini kapatır; DELETE kapatır). Panelde Kullanıcılar sekmesinin üstünde kart.
+  - `kayit_linkleri` tablosu (migration 008/0008). Token düz saklanır: var olan hesaba girmez, sadece yeni hesap açtırır; admin linki tekrar kopyalayabilsin diye. `users.kayit_link_id` hangi linkle gelindiğini tutar (listede "linkle katıldı").
+  - Kişi: `/k/<24 harf>` → `sayfalar/kayitLinki.js` formu → `POST /api/kayit-linki/:token`. Yer `UPDATE ... WHERE kullanilan < sinir RETURNING` ile atomik ayrılır; hesap açılamazsa geri verilir. Hesap `hesapOlustur()` ile açılır (admin paneliyle aynı fonksiyon).
+  - Sınırlar: geçersiz link denemeleri giriş linkiyle ortak (`glink:<ip>`); aynı IP'den saatte en fazla 20 yeni hesap (`kayit:<ip>`, sadece başarılı kayıtlar sayılır).
 - **Admin şifresi:** her girişte `ADMIN_PASSWORD` ile karşılaştırılır (`adminSifresiMi`). Değişkeni değiştirmek şifreyi değiştirir.
 - **Planlar** (`normal` / `premium` / `kral`) admin panelinden atanır, ödeme sistemi yok. Sınırlar `planlar.js`'te, kontrol sunucuda yapılır.
   - `hata(403, ..., {premium:true})` istemcide "Bu özellik Premium" kartını açar.

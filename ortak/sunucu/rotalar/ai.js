@@ -23,15 +23,17 @@ export async function kumruSiniri(c) {
   await sinirla(c, anahtar, 10, DAKIKA, 'Kumru biraz yoruldu. Bir dakika sonra tekrar dene.');
 }
 
-// OpenAI uyumlu sohbet uç noktası; önce birincil servis, hata olursa yedek servis
-export async function llm(env, mesajlar, { json = false, maxToken = 900, sicaklik = 0.9 } = {}) {
+// OpenAI uyumlu sohbet uç noktası; önce birincil servis, hata olursa yedek servis.
+// gorsel: mesajlarda fotoğraf var, sadece fotoğraf görebilen modeller kullanılır.
+// araclar: modele verilen araçlar; model bir araç çağırırsa { arac: { ad, arg } } döner.
+export async function llmIstek(env, mesajlar, { json = false, maxToken = 900, sicaklik = 0.9, araclar = null, gorsel = false } = {}) {
   const a = env.ayar;
   const servisler = [];
   if (a.GROQ_API_KEY) {
     servisler.push({
       url: a.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions',
       anahtar: a.GROQ_API_KEY,
-      model: a.GROQ_MODEL || 'openai/gpt-oss-120b',
+      model: gorsel ? (a.GROQ_GORSEL_MODEL || 'qwen/qwen3.8-27b') : (a.GROQ_MODEL || 'openai/gpt-oss-120b'),
       maxToken,
     });
   }
@@ -39,7 +41,8 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
     servisler.push({
       url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       anahtar: a.GEMINI_API_KEY,
-      model: a.GEMINI_MODEL || 'gemini-flash-latest',
+      // Lite hızlı (1-2 sn); normal flash ücretsiz katmanda 30 sn sürebiliyor
+      model: a.GEMINI_MODEL || 'gemini-flash-lite-latest',
       maxToken: Math.max(maxToken, 4096), // düşünme jetonları da bu sınıra sayılır
     });
   }
@@ -54,9 +57,11 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
           messages: mesajlar,
           temperature: sicaklik,
           max_tokens: s.maxToken,
-          // gpt-oss düşünme modeli: düşünmeyi kısa tut, cevap hızlı gelsin
+          // Düşünen modeller: düşünmeyi kısa tut, cevap hızlı gelsin
           ...(/gpt-oss/.test(s.model) ? { reasoning_effort: 'low' } : {}),
+          ...(/qwen3/.test(s.model) ? { reasoning_effort: 'none' } : {}),
           ...(json ? { response_format: { type: 'json_object' } } : {}),
+          ...(araclar ? { tools: araclar, tool_choice: 'auto' } : {}),
         }),
         signal: AbortSignal.timeout(25000),
       });
@@ -65,13 +70,20 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
         continue;
       }
       const d = await res.json();
-      const t = d?.choices?.[0]?.message?.content;
-      if (t && t.trim()) return t.trim();
+      const m = d?.choices?.[0]?.message || {};
+      const metin = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      const f = Array.isArray(m.tool_calls) ? m.tool_calls[0]?.function : null;
+      if (f?.name) return { metin, arac: { ad: f.name, arg: jsonOku(f.arguments, null) || {} } };
+      if (metin) return { metin, arac: null };
     } catch (e) {
       console.error('Kumru servis hatası', e?.message);
     }
   }
   throw hata(503, 'Kumru şu an kafa dinliyor. Biraz sonra tekrar dene.');
+}
+
+export async function llm(env, mesajlar, secenek = {}) {
+  return (await llmIstek(env, mesajlar, secenek)).metin;
 }
 
 function jsonCikar(t) {
@@ -82,6 +94,96 @@ function jsonCikar(t) {
 }
 
 const kes = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
+
+// Kumru'nun kullanabildiği araç: tarihli mesaj taslağı (kullanıcı onaylamadan hiçbir şey gönderilmez)
+const ARACLAR = [{
+  type: 'function',
+  function: {
+    name: 'mesaj_zamanla',
+    description: 'Kullanıcı birine, bir gruba ya da kendine ileri bir tarihte/saatte mesaj gönderilmesini isteyince çağır. Mesaj hemen gitmez; kullanıcıya düzenleyip onaylayacağı bir kart gösterilir.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kime: { type: 'string', description: 'Kişinin adı, kullanıcı adı ya da grup adı (kullanıcının söylediği gibi, ek almadan: "Ali\'ye" değil "Ali")' },
+        zaman: { type: 'string', description: 'Türkiye saatiyle "YYYY-MM-DD HH:MM". En erken 1 dakika, en geç 7 gün sonrası.' },
+        metin: { type: 'string', description: 'Gönderilecek mesaj. Kullanıcı ne yazılacağını söylediyse aynen; söylemediyse kısa ve doğal bir mesaj yaz.' },
+      },
+      required: ['kime', 'zaman', 'metin'],
+    },
+  },
+}];
+
+// "2026-12-13 09:00" (Türkiye saati, UTC+3, yaz saati yok) → ms
+function trZaman(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]) - 3, Number(m[5]));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const sade = (s) => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/['’](y?[ae]|n?[iı]n|n?[ae])\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Kullanıcının yazabileceği sohbetler (Kumru kartındaki "Kime" listesi)
+async function sohbetSecenekleri(c, u) {
+  const rows = await c.db.all(
+    `SELECT ch.id, ch.tip, ch.ad, ou.ad AS k_ad, ou.soyad AS k_soyad, ou.kullanici_adi AS k_kadi
+       FROM chat_members m JOIN chats ch ON ch.id = m.chat_id
+       LEFT JOIN chat_members om ON ch.tip = 'birebir' AND om.chat_id = ch.id AND om.user_id <> m.user_id
+       LEFT JOIN users ou ON ou.id = om.user_id
+      WHERE m.user_id = $1
+      LIMIT 300`,
+    [u.id],
+  );
+  const sira = { birebir: 0, grup: 1, kendime: 2, genel: 3 };
+  return rows
+    .map((r) => {
+      if (r.tip === 'birebir') return r.k_ad ? { id: r.id, tip: r.tip, ad: `${r.k_ad}${r.k_soyad ? ` ${r.k_soyad}` : ''}`, kadi: r.k_kadi } : null;
+      if (r.tip === 'kendime') return { id: r.id, tip: r.tip, ad: `${u.ad} (Sen)` };
+      if (r.tip === 'genel') return { id: r.id, tip: r.tip, ad: 'Genel sohbet' };
+      return { id: r.id, tip: r.tip, ad: r.ad || 'Grup' };
+    })
+    .filter(Boolean)
+    .sort((x, y) => (sira[x.tip] ?? 9) - (sira[y.tip] ?? 9) || x.ad.localeCompare(y.ad, 'tr'));
+}
+
+function enIyiSohbet(kime, liste) {
+  const k = sade(kime);
+  if (!k) return null;
+  if (/^(ben|bana|kendim|kendime|kendi)$/.test(k)) return liste.find((s) => s.tip === 'kendime') || null;
+  if (/^genel( sohbet)?$/.test(k)) return liste.find((s) => s.tip === 'genel') || null;
+  let en = null;
+  let enPuan = 0;
+  for (const s of liste) {
+    const ad = sade(s.ad);
+    const ilk = ad.split(' ')[0];
+    let p = 0;
+    if (ad === k) p = 100;
+    else if (s.kadi && sade(s.kadi) === k) p = 95;
+    else if (ilk === k) p = 80;
+    else if (ad.startsWith(k) || k.startsWith(ad)) p = 60;
+    else if (ad.includes(k) || (ilk.length >= 3 && k.includes(ilk))) p = 40;
+    if (p > enPuan) { en = s; enPuan = p; }
+  }
+  return en;
+}
+
+async function zamanlaTaslagi(c, u, arg) {
+  const liste = await sohbetSecenekleri(c, u);
+  const kime = kes(arg.kime, 60);
+  const sec = enIyiSohbet(kime, liste);
+  return {
+    tur: 'zamanla',
+    kime,
+    sohbet_id: sec?.id || null,
+    zaman: trZaman(arg.zaman),
+    metin: kes(arg.metin, SINIRLAR.mesaj),
+    secenekler: liste.map(({ id, ad }) => ({ id, ad })),
+  };
+}
+
+// Fotoğraf: data URL (jpeg/png/webp), en fazla ~1 MB
+const GORSEL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export const rotalar = [
   ['POST', '/api/ai/soru-oner', async (c) => {
@@ -147,18 +249,45 @@ Bu puana göre ${a.gorunen_isim}'e hitaben 1-2 cümlelik, kısa, esprili ve iron
     const gecmis = (Array.isArray(b.mesajlar) ? b.mesajlar : []).slice(-12);
     if (!gecmis.length) throw hata(400, 'Bir şey yaz');
     const sesli = b.mod === 'sesli';
-    const sistem = kumruSistem(u) + (sesli
-      ? '\n\nŞU AN SESLİ SOHBET MODUNDASIN: Cevabın sesli okunacak. En fazla 2-3 kısa cümle kur. Liste, madde işareti, emoji, link ve kod kullanma.'
-      : '');
-    const mesajlar = [{ role: 'system', content: sistem }];
-    for (const m of gecmis) {
-      const icerik = kes(m?.metin, 1000);
-      if (!icerik) continue;
-      mesajlar.push({ role: m.rol === 'kumru' ? 'assistant' : 'user', content: icerik });
+    // Fotoğraf: sadece son 4 mesajdaki en yeni fotoğraf modele gider, eskiler "[fotoğraf]" olur
+    let gorselSira = -1;
+    for (let i = gecmis.length - 1; i >= Math.max(0, gecmis.length - 4); i--) {
+      const g = gecmis[i]?.gorsel;
+      if (gecmis[i]?.rol !== 'kumru' && typeof g === 'string' && g) {
+        if (g.length > 1400000 || !GORSEL_RE.test(g)) throw hata(400, 'Fotoğraf okunamadı, başka bir fotoğraf dene');
+        gorselSira = i;
+        break;
+      }
     }
+    const gorsel = gorselSira >= 0;
+    const sistem = kumruSistem(u) + (sesli
+      ? '\n\nŞU AN SESLİ SOHBET MODUNDASIN: Cevabın sesli okunacak. En fazla 2-3 kısa cümle kur. Liste, madde işareti, emoji, link, kod ve markdown kullanma.'
+      : '') + (gorsel ? '\n\nKullanıcı sana bir fotoğraf gönderdi. Fotoğrafta gördüğünü dürüstçe anlat; emin olmadığın şeyi uydurma. Fotoğraftaki kişileri tanımlamaya çalışma (kim olduklarını söyleme).' : '')
+      + (gorsel ? '' : `\n\nARAÇ: Kullanıcı birine, bir gruba ya da kendine ileri bir zamanda mesaj gönderilmesini isterse "mesaj_zamanla" aracını çağır. Kime ve ne zaman belli değilse önce sor. Zamanı yukarıdaki "şu an" bilgisine göre hesapla ("yarın", "cuma akşamı" gibi). En erken 1 dakika, en geç 7 gün sonrası olabilir; daha ilerisi istenirse olmadığını söyle. Hemen (şimdi) gönderme yok, kullanıcıya sohbetten kendisinin yazmasını söyle. Araç mesajı göndermez; kullanıcı kartı kontrol edip onaylar.`);
+    const mesajlar = [{ role: 'system', content: sistem }];
+    gecmis.forEach((m, i) => {
+      let icerik = kes(m?.metin, 1000);
+      const fotolu = m?.rol !== 'kumru' && typeof m?.gorsel === 'string' && m.gorsel;
+      if (i === gorselSira) {
+        mesajlar.push({ role: 'user', content: [{ type: 'text', text: icerik || 'Bu fotoğrafa bak.' }, { type: 'image_url', image_url: { url: m.gorsel } }] });
+        return;
+      }
+      if (fotolu) icerik = `[fotoğraf gönderdi] ${icerik}`.trim();
+      if (!icerik) return;
+      mesajlar.push({ role: m.rol === 'kumru' ? 'assistant' : 'user', content: icerik });
+    });
     if (mesajlar[mesajlar.length - 1].role !== 'user') throw hata(400, 'Bir şey yaz');
-    const cevap = kimlikTemizle(await llm(c.env, mesajlar, { maxToken: sesli ? 220 : 700, sicaklik: 0.8 }));
-    return { cevap: kes(cevap, sesli ? 600 : 3000) };
+    const r = await llmIstek(c.env, mesajlar, {
+      maxToken: sesli ? 220 : 900, sicaklik: 0.8, gorsel, araclar: gorsel ? null : ARACLAR,
+    });
+    if (r.arac?.ad === 'mesaj_zamanla') {
+      const eylem = await zamanlaTaslagi(c, u, r.arac.arg);
+      const yazi = kimlikTemizle(r.metin) || (eylem.sohbet_id
+        ? 'Taslağı hazırladım. Kontrol et, uygunsa "Zamanla"ya bas.'
+        : 'Kime gideceğini bulamadım; listeden seç, sonra "Zamanla"ya bas.');
+      return { cevap: kes(yazi, 600), eylem };
+    }
+    return { cevap: kes(kimlikTemizle(r.metin), sesli ? 600 : 4000) };
   }],
 
   // Kumru sesli sohbet: basılı tutup konuşulan soruyu yazıya çevir (cevabı /api/ai/sohbet mod=sesli verir)

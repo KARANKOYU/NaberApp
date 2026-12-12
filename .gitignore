@@ -9,3 +9,6 @@ vps/uploads/
 android/app/build/
 android/.gradle/
 android/build/
+
+# Hesap listesi (şifreler içerir, repo herkese açık)
+kisiler.json

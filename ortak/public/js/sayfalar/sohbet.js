@@ -3,14 +3,14 @@ import { api } from '../api.js';
 import { durum } from '../durum.js';
 import {
   e, ikon, avatar, toast, modal, onay, premiumKart, saat, boyutYaz, resimSikistir, dosyaSec, kopyala,
-  uygulamaIcindeMi, isimEtiketi, uzunBas, hakKart, acilirMenu, renkSec, temaAl, temaUygula,
+  uygulamaIcindeMi, isimEtiketi, uzunBas, hakKart, acilirMenu, renkSec, temaAl, temaUygula, tarihSaatGirdi, planZamanYaz,
 } from '../ui.js';
 import { TEPKILER, SINIRLAR } from '../planlar.js';
 import {
   sb, baslat, dinle, modAyarla, sohbetSenkron, eskiMesajlar, gonder, okunduBildir, tekrarDene, vazgec, hemenYokla,
 } from '../naber/senkron.js';
 import * as depo from '../naber/depo.js';
-import { sohbetAvatar, durumYazisi, gunBasligi, metinHtml, mesajOzeti, sureYaz } from '../naber/gorunum.js';
+import { sohbetAvatar, durumYazisi, gunBasligi, metinHtml, mdHtml, mesajOzeti, sureYaz } from '../naber/gorunum.js';
 import { sikayetModal } from './test.js';
 import { kayitVar, mikrofonAc, kaydediciOlustur, titret } from '../kayit.js';
 
@@ -56,6 +56,7 @@ export default async function (el, { param }) {
         </div>
       </header>
       <button class="sabit-cubuk gizli" data-sabit></button>
+      <button class="planli-cubuk gizli" data-planli-ac></button>
       <div class="mesaj-alani" data-alan>
         <div class="ust-yukle" data-ust-yukle></div>
         <div class="mesajlar" data-mesajlar></div>
@@ -108,6 +109,7 @@ export default async function (el, { param }) {
     b.innerHTML = `<span class="sabit-ikon">📌</span><span class="tasma">${e(mesajOzeti(m))}</span>`;
   }
 
+  let planliYuklendi = false;
   async function detayYukle() {
     try {
       detay = await api(`/api/sohbetler/${encodeURIComponent(chatId)}`);
@@ -117,6 +119,7 @@ export default async function (el, { param }) {
       ustCiz();
       yazmaCiz();
       ciz();
+      if (!planliYuklendi) { planliYuklendi = true; planliYenile(); }
     } catch (err) {
       if (err.durum === 404) {
         el.innerHTML = `<div class="sayfa ic"><div class="bos-durum"><h2>Sohbet bulunamadı</h2><p>Bu sohbetten çıkarılmış olabilirsin.</p><a class="btn" href="/naberapp">NaberApp'e dön</a></div></div>`;
@@ -196,6 +199,7 @@ export default async function (el, { param }) {
         return `<button class="tek-kart" data-tek ${benim || m.tek?.acildi ? 'disabled' : ''}>
           <span class="tek-ikon">1</span><span class="metinler"><b>${sesMi ? `${ikon('mikrofon', 14)} ` : ''}${baslik}</b><span>${durumYazi}</span></span></button>`;
       }
+      case 'kumru': return `<div class="mesaj-metin md">${mdHtml(m.metin)}</div>`;
       case 'ses': return sesHtml(m);
       case 'anket': return anketHtml(m);
       default: return yazi;
@@ -434,6 +438,7 @@ export default async function (el, { param }) {
       ['dosya', 'dosya', `Belge${p.dosya ? '' : ' 🔒'}`, '#5157ae'],
       ['anket', 'grafik', 'Anket', '#02a698'],
       durum.ozellikler?.gif ? ['gif', null, 'GIF', '#ffbc38'] : null,
+      s.tip !== 'genel' ? ['zamanla', 'saat', 'Tarihli mesaj', '#0795dc'] : null,
     ].filter(Boolean);
     const m = modal(`<div class="ek-izgara">${ogeler.map(([k, ik, ad, renk]) => `
       <button class="ek-oge" data-cip="${k}" data-kapat><span class="daire" style="background:${renk}">${ik ? ikon(ik, 26) : '<b class="gif-yazi" style="color:#fff">GIF</b>'}</span>${ad}</button>`).join('')}</div>`);
@@ -446,6 +451,115 @@ export default async function (el, { param }) {
       if (k === 'gif') gifSecici();
       if (k === 'anket') anketOlustur();
       if (k === 'dosya') dosyaGonder();
+      if (k === 'zamanla') zamanlaModal();
+    });
+  }
+
+  // ------------------------------------------------------------ tarihli mesaj
+  const DAKIKA = 60 * 1000;
+  const PLAN_MAX = 7 * 24 * 60 * DAKIKA;
+  let planliListe = [];
+  let planliZaman = null;
+
+  function hazirZamanlar() {
+    const simdi = Date.now();
+    const saatte = (gunEk, s) => { const d = new Date(); d.setDate(d.getDate() + gunEk); d.setHours(s, 0, 0, 0); return d.getTime(); };
+    return [
+      ['1 saat sonra', simdi + 60 * DAKIKA],
+      ['Bu akşam 20:00', saatte(0, 20)],
+      ['Yarın 09:00', saatte(1, 9)],
+      ['Yarın 20:00', saatte(1, 20)],
+    ].filter(([, ms]) => ms > simdi + 5 * DAKIKA);
+  }
+
+  function zamanlaModal() {
+    const ta = yazmaEl.querySelector('[data-girdi]');
+    const taslak = ta?.value.trim() || '';
+    const simdi = Date.now();
+    const m = modal(`
+      <h2>Tarihli mesaj</h2>
+      <form class="yigin" data-zf>
+        <textarea class="girdi" name="metin" rows="3" maxlength="${SINIRLAR.mesaj}" placeholder="Mesajını yaz" required>${e(taslak)}</textarea>
+        <div class="cipler" style="margin:0;padding:0">${hazirZamanlar().map(([ad, ms]) => `<button type="button" class="cip" data-z="${ms}">${ad}</button>`).join('')}</div>
+        <label class="alan"><span>Ne zaman</span>
+          <input class="girdi" type="datetime-local" name="zaman" required value="${tarihSaatGirdi(simdi + 60 * DAKIKA)}"
+            min="${tarihSaatGirdi(simdi + DAKIKA)}" max="${tarihSaatGirdi(simdi + PLAN_MAX)}"></label>
+        <p class="soluk kucuk-yazi" style="margin:0">O saatte senin adınla gönderilir. En erken 1 dakika, en geç 7 gün sonrası.</p>
+        <div class="hata-kutu gizli" data-h role="alert"></div>
+        <button class="btn tam">${ikon('saat', 20)} Zamanla</button>
+      </form>`);
+    const f = m.el.querySelector('[data-zf]');
+    const cipIsaretle = () => f.querySelectorAll('[data-z]').forEach((b) => b.setAttribute('aria-pressed', String(tarihSaatGirdi(Number(b.dataset.z)) === f.zaman.value)));
+    f.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-z]');
+      if (!b) return;
+      f.zaman.value = tarihSaatGirdi(Number(b.dataset.z));
+      cipIsaretle();
+    });
+    f.zaman.addEventListener('input', cipIsaretle);
+    cipIsaretle();
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const h = f.querySelector('[data-h]');
+      h.classList.add('gizli');
+      const metin = f.metin.value.trim();
+      const zaman = new Date(f.zaman.value).getTime();
+      const hataGoster = (x) => { h.textContent = x; h.classList.remove('gizli'); };
+      if (!metin) return hataGoster('Mesaj boş olamaz');
+      if (!zaman || zaman < Date.now() + 50 * 1000 || zaman > Date.now() + PLAN_MAX) return hataGoster('Zaman en erken 1 dakika, en geç 7 gün sonrası olabilir');
+      const btn = f.querySelector('button:not([type=button])');
+      btn.disabled = true;
+      try {
+        const r = await api(`/api/sohbetler/${encodeURIComponent(chatId)}/mesajlar`, { method: 'POST', body: { tip: 'metin', metin, zaman } });
+        if (taslak && ta && ta.value.trim() === taslak) { ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+        m.kapat();
+        toast(`Zamanlandı: ${planZamanYaz(r.planli?.zaman || zaman)}`);
+        planliYenile();
+      } catch (err) {
+        btn.disabled = false;
+        hataGoster(err.message);
+      }
+    };
+  }
+
+  async function planliYenile() {
+    clearTimeout(planliZaman);
+    if (s.tip === 'genel') return;
+    try {
+      planliListe = (await api(`/api/sohbetler/${encodeURIComponent(chatId)}/planli`)).planli || [];
+    } catch { return; }
+    const b = el.querySelector('[data-planli-ac]');
+    if (!b) return;
+    b.classList.toggle('gizli', !planliListe.length);
+    if (!planliListe.length) return;
+    const ilk = planliListe[0];
+    b.innerHTML = `${ikon('saat', 16)}<span class="esnek tasma"><b>${planliListe.length} tarihli mesaj</b> · ilki ${e(planZamanYaz(ilk.zaman))}</span>${ikon('ok', 16)}`;
+    // İlk mesajın zamanı gelince listeyi yenile (gönderilen düşsün)
+    const kalan = ilk.zaman - Date.now() + 4000;
+    if (kalan < 2 ** 31 - 1) planliZaman = setTimeout(planliYenile, Math.max(kalan, 3000));
+  }
+
+  function planliListesi() {
+    const m = modal(`<h2>Tarihli mesajlar</h2><div data-pl></div>`);
+    const ciz2 = () => {
+      m.el.querySelector('[data-pl]').innerHTML = planliListe.length ? planliListe.map((p) => `
+        <div class="planli-oge">
+          <span class="liste-ikon">${ikon('saat', 20)}</span>
+          <span class="metinler esnek"><b>${e(planZamanYaz(p.zaman))}</b><span class="tasma">${e(p.ozet || '')}</span></span>
+          <button class="btn kucuk tehlike" data-pl-sil="${p.id}">İptal</button>
+        </div>`).join('') : '<p class="soluk">Bekleyen tarihli mesaj yok.</p>';
+    };
+    ciz2();
+    m.el.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-pl-sil]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        await api(`/api/planli/${b.dataset.plSil}`, { method: 'DELETE' });
+        toast('Tarihli mesaj iptal edildi');
+        await planliYenile();
+        ciz2();
+      } catch (err) { toast(err.message); b.disabled = false; }
     });
   }
 
@@ -1203,6 +1317,7 @@ export default async function (el, { param }) {
       return;
     }
     if (t.closest('[data-ekler]')) return ekMenusu();
+    if (t.closest('[data-planli-ac]')) return planliListesi();
     if (t.closest('[data-sohbet-menu]')) return sohbetMenusu(t.closest('[data-sohbet-menu]'));
     const cip = t.closest('[data-cip]');
     if (cip) {
@@ -1356,6 +1471,7 @@ export default async function (el, { param }) {
   return () => {
     kapat.forEach((f) => f());
     clearInterval(sureliZaman);
+    clearTimeout(planliZaman);
     sesDurdur();
     kayitDurdur(true);
     document.removeEventListener('visibilitychange', gorunurluk);

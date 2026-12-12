@@ -19,9 +19,19 @@ http.createServer((req, res) => {
     }
     const j = JSON.parse(b.toString());
     const sistem = j.messages[0].content;
-    const son = j.messages[j.messages.length - 1].content;
+    const sonHam = j.messages[j.messages.length - 1].content;
+    const fotolu = Array.isArray(sonHam) && sonHam.some((x) => x.type === 'image_url' && /^data:image\//.test(x.image_url?.url));
+    const son = Array.isArray(sonHam) ? sonHam.map((x) => x.text || '').join(' ') : sonHam;
     let icerik;
-    if (j.response_format) icerik = JSON.stringify({ sorular: [
+    // Araç çağrısı: "zamanla" geçerse yarın 09:00 (Türkiye saati) için taslak
+    if (j.tools && /zamanla/i.test(son)) {
+      const yarin = new Date(Date.now() + 3 * 3600000 + 86400000).toISOString().slice(0, 10);
+      const kime = (son.match(/kime:(\S+)/) || [])[1] || 'Ali';
+      return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: [{ id: 't1', type: 'function', function: { name: 'mesaj_zamanla', arguments: JSON.stringify({ kime, zaman: `${yarin} 09:00`, metin: 'İyi ki doğdun! 🎂' }) } }] } }] }));
+    }
+    if (fotolu) icerik = `Fotoğrafta kırmızı bir daire var. (model: ${j.model})`;
+    else if (/liste ver/.test(son)) icerik = '# Planlar\n**Normal** plan:\n\n- 10 soru\n- 2 test\n\n| Plan | Soru |\n|---|---|\n| Premium | 30 |\n\n`kod` ve *italik*';
+    else if (j.response_format) icerik = JSON.stringify({ sorular: [
       { tip: 'coktan', soru: 'Mert en çok hangi yemeği sever?', siklar: ['Mantı', 'Pizza', 'Döner'] },
       { tip: 'dogruyanlis', soru: 'Mert sabahları erken kalkar.' },
       { tip: 'anket', soru: 'Mert hangi Groq modeline benziyor?', siklar: ['Kedi', 'Köpek'] } ] });

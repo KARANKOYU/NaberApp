@@ -310,6 +310,23 @@ export function miniKapak(t) {
 export function kalanGun(ms) {
   return Math.max(0, Math.ceil((ms - Date.now()) / 86400000));
 }
+// datetime-local girdisi için yerel saatle "YYYY-MM-DDTHH:MM"
+export function tarihSaatGirdi(ms) {
+  const d = new Date(ms);
+  const iki = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${iki(d.getMonth() + 1)}-${iki(d.getDate())}T${iki(d.getHours())}:${iki(d.getMinutes())}`;
+}
+
+// Tarihli mesaj zamanı: "Bugün 20:00", "Yarın 09:00", "15 Ara Salı 09:00"
+export function planZamanYaz(ms) {
+  const d = new Date(ms);
+  const s = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const gun = (x) => new Date(x).toDateString();
+  if (gun(ms) === gun(Date.now())) return `Bugün ${s}`;
+  if (gun(ms) === gun(Date.now() + 86400000)) return `Yarın ${s}`;
+  return `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', weekday: 'long' })} ${s}`;
+}
+
 export function tarih(ms) {
   return new Date(ms).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 }

@@ -1,5 +1,5 @@
 import { hata, metin, simdi, yeniId, jsonOku, tamsayi, GUN } from '../yardimci.js';
-import { adminGerekli, kullaniciAdiDogrula, sifreDogrula, benzersizKod } from '../oturum.js';
+import { adminGerekli, kullaniciAdiDogrula, sifreDogrula, benzersizKod, girisLinkiOlustur } from '../oturum.js';
 import { PLANLAR, SINIRLAR } from '../../public/js/planlar.js';
 import { testSil, testDosyalari, dosyaSuresiAyarla, sonucOlustur, testGetir, testOzeti, yerTutucular } from './testler.js';
 import { genelEkle, mesajSil, mesajSayisi, kullaniciSohbetTemizle } from './sohbet.js';
@@ -102,6 +102,15 @@ export const rotalar = [
     await c.db.run('UPDATE users SET sifre_hash = $1 WHERE id = $2', [await c.env.sifre.hashle(sifre), u.id]);
     await c.db.run('DELETE FROM sessions WHERE user_id = $1', [u.id]);
     return { ok: true };
+  }],
+
+  // Tek kullanımlık giriş linki (3 gün). Yönetici hesabına ve askıdaki hesaba verilmez.
+  ['POST', '/api/admin/kullanicilar/:id/giris-linki', async (c) => {
+    adminGerekli(c);
+    const u = await kullaniciSatiri(c, c.params.id);
+    if (u.admin) throw hata(400, 'Yönetici hesabı için giriş linki oluşturulmaz');
+    if (u.askida) throw hata(400, 'Hesap askıda; önce askıdan çıkar');
+    return girisLinkiOlustur(c, u.id);
   }],
 
   ['POST', '/api/admin/kullanicilar/:id/kod-sifirla', async (c) => {

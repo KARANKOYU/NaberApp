@@ -94,6 +94,11 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
 - **Çerez:** `oturum` (HttpOnly, SameSite=Lax; HTTPS'te Secure), 30 gün geçerli.
 - **Saklama:** veritabanında token'ın kendisi değil, `HMAC(SESSION_SECRET, token)` tutulur.
 - **Yetki yardımcıları:** `girisGerekli(c)` ve `adminGerekli(c)`. Sohbet erişimi `uyelik(c, chatId)` ile kontrol edilir.
+- **Giriş linki (tek kullanımlık):** admin `POST /api/admin/kullanicilar/:id/giris-linki` → `{token, bitis}`; istemci `/g/<token>` linkini yapar. 3 gün geçerli, kullanıcı başına tek link (yenisi eskisini siler). Yönetici ve askıdaki hesaba verilmez.
+  - `giris_linkleri` tablosu (migration 007/0007): `id = HMAC(SESSION_SECRET, 'giris-linki:' + token)`, token saklanmaz.
+  - `GET /api/giris-linki/:token` kime ait olduğunu söyler, linki harcamaz (WhatsApp önizlemesi linki yakmasın). `POST` `DELETE ... RETURNING` ile atomik harcar ve oturum açar; cihazda başka hesap açıksa onun oturumu silinir.
+  - Sadece geçersiz denemeler sayılır: IP başına 15 dakikada 30 (`glink:<ip>`).
+  - Sayfa `sayfalar/girisLinki.js`: "… olarak giriş yapılsın mı?" onayı. Başka hesaptan geçilirse eski hesabın cihazdaki deposu silinir, sonra tam yenileme.
 - **Admin şifresi:** her girişte `ADMIN_PASSWORD` ile karşılaştırılır (`adminSifresiMi`). Değişkeni değiştirmek şifreyi değiştirir.
 - **Planlar** (`normal` / `premium` / `kral`) admin panelinden atanır, ödeme sistemi yok. Sınırlar `planlar.js`'te, kontrol sunucuda yapılır.
   - `hata(403, ..., {premium:true})` istemcide "Bu özellik Premium" kartını açar.
@@ -130,7 +135,7 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
 | `gunlukTemizlik` | 03:00 UTC | `0 3 * * *` |
 | `sikGorev` | dakikada bir | `*/5 * * * *` |
 
-- `gunlukTemizlik`: süresi dolan testler, dosyalar, oturumlar ve sayaçlar; kaybolan mesajlar; 30 günlük anketler.
+- `gunlukTemizlik`: süresi dolan testler, dosyalar, oturumlar, giriş linkleri ve sayaçlar; kaybolan mesajlar; 30 günlük anketler.
 - `sikGorev`: zamanı gelen zamanlanmış mesajlar.
 - Zamanlanmış mesajlar `/api/guncellemeler` yoklamasında da gönderilir, yani cron gecikse de mesaj kaçmaz.
 - Pages Functions'ta cron yok. Bu yüzden `ucretsiz/cron/` aynı D1'lere bağlı ayrı bir Worker.

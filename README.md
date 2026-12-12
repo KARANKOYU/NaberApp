@@ -63,7 +63,7 @@ Daha önce çevrilmiş bir mesajın metnini görmek hak harcamaz. Günler Türki
 
 ## Aşamalar
 
-1. **v1:** Hesaplar, admin paneli, test oluşturma/çözme, skor tablosu, paylaşma, test kapağı, karanlık/açık tema, Kumru v2 AI.
+1. **v1:** Hesaplar (sonradan: yöneticinin gönderdiği tek kullanımlık giriş linki), admin paneli, test oluşturma/çözme, skor tablosu, paylaşma, test kapağı, karanlık/açık tema, Kumru v2 AI.
 2. **v2:** NaberApp: arkadaş kodu ile ekleme, birebir sohbet, gruplar (Başkan/Yardımcı/Üye), Genel sohbet, kendine mesaj ve notlar, GIF ve kaydedilen GIF'ler, tepkiler, yanıtlama, düzenleme, herkesten silme, anket, dosya, tek gösterimlik fotoğraf, kaybolan mesajlar, sabitleme, sessize alma, @bahsetme, okundu bilgisi ve son görülme (gizlenebilir), engelleme, şikayet, çevrimdışı mesaj kuyruğu, telefonda mesaj/medya önbelleği.
 3. **v2.5 (WhatsApp eksikleri + ses):** sesli mesaj (basılı tut/bırak/sola kaydır iptal, yukarı kaydır tek dinlemelik), yazıya çevirme, uzun basma ve sağ tık menüsü (Yanıtla, tepki, Kopyala, Düzenle, Sil, Şikayet et, Yazıya çevir, Seç), çoklu seçim (toplu kopyala/sil), sohbet sabitleme/arşivleme/sessize alma menüsü, gizli oy ve "sonuçlar oy verince" anketleri, tarihli mesaj (ataç → Tarihli mesaj), WhatsApp biçimleri (*kalın* _italik_ ~çizik~ `kod`), mesaj yazı boyutu ayarı, uzun mesajda "Devamını oku". Sunucuda hazır olanlar (arayüzü sırada): ilet, yıldızlı mesajlar, okuyanlar, @kumru, okunmamışları özetle, durum, profil fotoğrafı, grup davet linki, medya galerisi.
 4. **v3:** Çıkartma yapıcı, PWA, Android APK (Capacitor, `android/`), Web Push bildirimleri.

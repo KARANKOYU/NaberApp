@@ -15,6 +15,22 @@ export async function oturumAc(c, userId) {
   c.cerezler.push(cerez(OTURUM_CEREZ, token, { maxAge: OTURUM_SURE / 1000, guvenli: c.guvenli }));
 }
 
+// Tek kullanımlık giriş linki: token sadece linkte durur, veritabanında HMAC'i saklanır
+export const GIRIS_LINKI_SURE = 3 * GUN;
+export const girisLinkiGecerliMi = (token) => typeof token === 'string' && /^[A-Za-z0-9]{32}$/.test(token);
+export async function girisLinkiId(env, token) {
+  return hmac(env.ayar.SESSION_SECRET || 'gizli-yok', `giris-linki:${token}`);
+}
+export async function girisLinkiOlustur(c, userId) {
+  const token = rastgele(32);
+  const bitis = simdi() + GIRIS_LINKI_SURE;
+  await c.db.batch([
+    { sql: 'DELETE FROM giris_linkleri WHERE user_id = $1', params: [userId] }, // yeni link eskisini geçersiz kılar
+    { sql: 'INSERT INTO giris_linkleri (id, user_id, olusturan_id, bitis, olusturma) VALUES ($1, $2, $3, $4, $5)', params: [await girisLinkiId(c.env, token), userId, c.user?.id || null, bitis, simdi()] },
+  ]);
+  return { token, bitis };
+}
+
 export async function oturumKapat(c) {
   const token = cerezleriOku(c.req)[OTURUM_CEREZ];
   if (token) {

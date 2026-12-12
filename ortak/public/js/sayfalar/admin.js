@@ -72,16 +72,35 @@ async function kullanicilar(kutu) {
   };
 }
 
-function bilgileriGoster(baslik, kadi, sifre) {
+function bilgileriGoster(baslik, kadi, sifre, kisi = null) {
   const metin = `Kullanıcı adı: ${kadi}\nŞifre: ${sifre}\nGiriş: ${location.origin}/giris`;
   const m = modal(`
     <h2>${e(baslik)}</h2>
     <div class="kart ince" style="white-space:pre-wrap;font-family:monospace">${e(metin)}</div>
     <p class="soluk kucuk-yazi" style="margin:0">Bu bilgileri kişiye kendin ilet. Şifre tekrar gösterilmez.</p>
     <button class="btn tam" data-kopya>${ikon('kopyala', 20)} Bilgileri kopyala</button>
+    ${kisi ? `<button class="btn tam ikincil" data-glink>${ikon('kilit', 20)} Giriş linki oluştur</button>` : ''}
     <button class="btn tam ikincil" data-kapat>Tamam</button>`);
   m.el.querySelector('[data-kopya]').onclick = () => kopyala(metin);
+  m.el.querySelector('[data-glink]')?.addEventListener('click', () => { m.kapat(); girisLinkiVer(kisi); });
   return m;
+}
+
+// Tek kullanımlık giriş linki: kişi basınca kendi cihazında "giriş yapılsın mı?" sorulur
+async function girisLinkiVer(u) {
+  let r;
+  try { r = await api(`/api/admin/kullanicilar/${u.id}/giris-linki`, { method: 'POST' }); } catch (err) { toast(err.message); return; }
+  const link = `${location.origin}/g/${r.token}`;
+  const yazi = `Merhaba ${u.ad}! Bu linke bas, açılan ekranda "Evet, giriş yap" de: ${link}`;
+  const m = modal(`
+    <h2>${e(u.ad)} için giriş linki</h2>
+    <div class="kart ince" style="word-break:break-all;font-family:monospace">${e(link)}</div>
+    <p class="soluk kucuk-yazi" style="margin:0">Tek kullanımlık, 3 gün geçerli. Kişi linke basınca "${e(u.ad)} olarak giriş yapılsın mı?" diye sorulur; onaylayınca o cihazda giriş yapılır. Linke kim basarsa o hesaba girer, sadece ${e(u.ad)}'e gönder. Yeni link oluşturursan eskisi çalışmaz.</p>
+    ${navigator.share ? `<button class="btn tam" data-paylas>${ikon('paylas', 20)} Paylaş</button>` : ''}
+    <button class="btn tam ${navigator.share ? 'ikincil' : ''}" data-kopya>${ikon('kopyala', 20)} Linki kopyala</button>
+    <button class="btn tam ikincil" data-kapat>Tamam</button>`);
+  m.el.querySelector('[data-kopya]').onclick = () => kopyala(yazi, 'Link kopyalandı');
+  m.el.querySelector('[data-paylas]')?.addEventListener('click', () => navigator.share({ text: yazi }).catch(() => {}));
 }
 
 function yeniKullanici(kutu) {
@@ -101,9 +120,9 @@ function yeniKullanici(kutu) {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
     try {
-      await api('/api/admin/kullanicilar', { method: 'POST', body: f });
+      const yeni = await api('/api/admin/kullanicilar', { method: 'POST', body: f });
       m.kapat();
-      bilgileriGoster('Hesap oluşturuldu', f.kullanici_adi.toLowerCase(), f.sifre);
+      bilgileriGoster('Hesap oluşturuldu', f.kullanici_adi.toLowerCase(), f.sifre, { id: yeni.id, ad: f.ad });
       kullanicilar(kutu);
     } catch (err) {
       const h = m.el.querySelector('#h');
@@ -127,6 +146,7 @@ function kullaniciDuzenle(kutu, u) {
       <button class="btn tam">Kaydet</button>
     </form>
     <div class="yigin kucuk">
+      ${u.admin || u.askida ? '' : `<button class="btn tam ikincil" id="glink">${ikon('kilit', 18)} Giriş linki oluştur</button>`}
       <button class="btn tam ikincil" id="sifre">Şifreyi sıfırla</button>
       <button class="btn tam ikincil" id="kod">Arkadaş kodunu sıfırla (${e(u.arkadas_kodu)})</button>
       ${u.admin ? '' : '<button class="btn tam tehlike" id="sil">Hesabı sil</button>'}
@@ -144,6 +164,7 @@ function kullaniciDuzenle(kutu, u) {
       const h = m.el.querySelector('#h'); h.textContent = err.message; h.classList.remove('gizli');
     }
   };
+  m.el.querySelector('#glink')?.addEventListener('click', () => { m.kapat(); girisLinkiVer(u); });
   m.el.querySelector('#sifre').onclick = async () => {
     const sifre = rastgeleSifre();
     if (!(await onay(`${u.ad} için yeni şifre oluşturulsun mu?`, { evet: 'Sıfırla' }))) return;

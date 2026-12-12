@@ -31,6 +31,7 @@ export async function gunlukTemizlik(env) {
 
   // 3) Eski oturumlar ve sayaçlar
   await db.run('DELETE FROM sessions WHERE bitis < $1', [now]);
+  await db.run('DELETE FROM giris_linkleri WHERE bitis < $1', [now]);
   await db.run('DELETE FROM istek_sinir WHERE bitis < $1', [now]);
   await db.run("DELETE FROM reports WHERE durum = 'kapali' AND olusturma < $1", [now - 90 * GUN]);
 

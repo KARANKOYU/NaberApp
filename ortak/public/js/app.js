@@ -6,6 +6,7 @@ import * as senkron from './naber/senkron.js';
 
 const sayfalar = {
   giris: () => import('./sayfalar/giris.js'),
+  girisLinki: () => import('./sayfalar/girisLinki.js'),
   ana: () => import('./sayfalar/ana.js'),
   testOlustur: () => import('./sayfalar/testOlustur.js'),
   test: () => import('./sayfalar/test.js'),
@@ -26,6 +27,7 @@ const ROTALAR = [
   [/^\/$/, 'yonlendir', true, null, { hedef: '/naberapp' }],
   [/^\/testler$/, 'ana', true, 'testler'],
   [/^\/giris$/, 'giris', false, null],
+  [/^\/g\/([A-Za-z0-9]{32})$/, 'girisLinki', false, false],
   [/^\/test\/yeni$/, 'testOlustur', true, 'testler'],
   [/^\/test\/([A-Za-z0-9]{8})$/, 'test', false, 'testler'],
   [/^\/testlerim$/, 'liste', true, 'testler', { tur: 'testlerim' }],

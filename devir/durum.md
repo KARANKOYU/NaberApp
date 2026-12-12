@@ -11,6 +11,7 @@
 | Arayüz yenileme (Enes'in isteği, `iletisim/004`): WhatsApp görünümü, açılış Sohbetler, üst çubukta tema + ⋮ menüsü, girişteki bilgilendirme penceresi kaldırıldı, Testler sekmesi, test editörü ‹ › ile tek tek, resimli şık (yazısız olabilir), kategorili hazır sorular (migration 006/0006), Kumru modelleri güncellendi | ✓ | migration yazıldı, **8788'de denenmedi** | bu commit |
 
 | Kumru araçları ve mesaj ayarları (Enes'in isteği, `iletisim/005`): tarihli mesaj (Kumru + ataç), Kumru'ya fotoğraf, markdown, WhatsApp biçimleri, onay kartlı araçlar (tema/yazı boyutu, sayfa, sessize alma, alarm, telefon ayarı, seçenekli soru), yazı boyutu ayarı, mesaj sınırı 4000 + sayaç + "Devamını oku", kılavuz bölümleri, model sırası | ✓ | **8788'de denenmedi** (migration yok) | 21414ec, bu commit |
+| Tek kullanımlık giriş linki (Enes'in isteği, `iletisim/006`): admin panelinden link, `/g/<token>` onay ekranı, migration 007/0007 | ✓ | migration yazıldı, **8788'de denenmedi** | bu commit |
 
 - Bütün testler iki versiyonda da geçti (bkz. [`calistirma-test.md`](calistirma-test.md)).
 - `iletisim/002-code-rapor.md` 001'in raporu.
@@ -70,7 +71,7 @@ Tam tanım: [`ilk-istek.md`](ilk-istek.md), "WhatsApp Çıkartma Yapıcı" ve "A
   - `.wastickers` zip: çıkartmalar, tepsi ikonu, `author.txt`, `title.txt`. Zip'i küçük bir istemci kodu yazar; kütüphane gerekmez, STORE yöntemi yeter.
   - Tek tek WebP indirme ve `navigator.share()`.
 - **Sunucu:**
-  - Yeni `sticker_packs` tablosu (iki migration: vps 007, ucretsiz 0007; 006 hazır sorulara gitti).
+  - Yeni `sticker_packs` tablosu (iki migration: vps 008, ucretsiz 0008; 006 hazır sorulara, 007 giriş linkine gitti).
   - Dosyalar `files` tablosuna `tip=cikartma` ile yazılır; bu tip zaten tanımlı ve ömürsüz.
   - Sınırlar: hesap başına 20 MB, en fazla 5 yayınlanmış paket.
   - Cihazlar arası senkron: paketler hesaba bağlı.

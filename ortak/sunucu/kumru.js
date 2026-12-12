@@ -11,6 +11,7 @@ Her ana ekranın üst çubuğunda güneş/ay düğmesi (açık/karanlık tema) v
 
 HESAPLAR
 - Kayıt ekranı yok. Hesapları sadece yönetici (admin) açar ve kullanıcı adı/şifreyi kişiye kendisi verir.
+- Yönetici şifre yerine tek kullanımlık giriş linki de gönderebilir: linke basınca "… olarak giriş yapılsın mı?" sorulur, "Evet" deyince o cihazda giriş yapılır. Link 3 gün geçerli ve bir kez çalışır; çalışmazsa yöneticiden yenisini iste.
 - Kullanıcı ad, soyad ve şifresini Ayarlar'dan değiştirebilir. Kullanıcı adını sadece yönetici değiştirir.
 - Karanlık/açık tema üst çubuktaki güneş/ay düğmesinden ya da Ayarlar > Görünüm'den değişir (varsayılan karanlık). Mesaj yazı boyutu (Küçük/Orta/Büyük) da Ayarlar > Görünüm'de.
 - Uygulamanın yöneticisi tüm mesajları görebilir.
@@ -92,7 +93,7 @@ const OZELLIK_LISTESI = `Özellikler (kısaca): Sohbetler: birebir, grup, Genel 
 const sadelestir = (s) => String(s || '').toLocaleLowerCase('tr')
   .replace(/[çğıöşü]/g, (h) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[h]));
 const ANAHTARLAR = {
-  hesap: /\b(sifre|hesap|kayit|giris yap|kullanici ad|profil|soyad|ismim|adimi|tema|karanlik|aydinlik|koyu|yazi boyut|buyut|kucult|admin|yonetici|cikis yap)/,
+  hesap: /\b(sifre|hesap|kayit|giris yap|giris link|link|kullanici ad|profil|soyad|ismim|adimi|tema|karanlik|aydinlik|koyu|yazi boyut|buyut|kucult|admin|yonetici|cikis yap)/,
   test: /\b(test|soru|sik(k|lar)|puan|skor|sonuc|coz|kapak|hazir|kategori|dogru cevap|anket|tani)/,
   plan: /\b(plan|premium|kral|normal|ucret|para|odeme|rozet|hak(k|ki|kim)|sinir|limit|ozellik|kac (dakika|gun|soru|mb|tane))/,
   sohbet: /\b(sohbet|grup|grub|arkadas|kod|istek|davet|genel sohbet|yanit|tepki|emoji|sil|duzenle|sikayet|bahset|etiketle|kopyala|sec)/,

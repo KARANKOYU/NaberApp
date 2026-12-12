@@ -1,6 +1,6 @@
 import { hata, metin, simdi } from '../yardimci.js';
 import {
-  oturumAc, oturumKapat, girisGerekli, kullaniciAdiDogrula, sifreDogrula, adminSifresiMi,
+  oturumAc, oturumKapat, girisGerekli, kullaniciAdiDogrula, sifreDogrula, adminSifresiMi, girisLinkiGecerliMi, girisLinkiId,
 } from '../oturum.js';
 import { sinirAsildiMi, say } from '../sinir.js';
 import { planBilgi, SINIRLAR } from '../../public/js/planlar.js';
@@ -28,6 +28,15 @@ export function benBilgisi(u) {
     uyari: u.uyari || null,
   };
 }
+
+// Giriş linki deneme sınırı: sadece geçersiz link denemeleri sayılır (aynı Wi-Fi'deki arkadaşlar etkilenmesin)
+const linkSiniri = async (c) => {
+  if (await sinirAsildiMi(c, `glink:${c.ip}`, 30, 15 * DAKIKA)) throw hata(429, 'Çok fazla deneme. 15 dakika sonra tekrar dene.');
+};
+const linkHatasi = async (c) => {
+  await say(c, `glink:${c.ip}`, 15 * DAKIKA);
+  throw hata(404, 'Bu link geçersiz, süresi dolmuş ya da kullanılmış');
+};
 
 export const rotalar = [
   ['GET', '/api/ben', async (c) => {
@@ -60,6 +69,40 @@ export const rotalar = [
     await oturumAc(c, u.id);
     const tam = await c.db.get('SELECT * FROM users WHERE id = $1', [u.id]);
     return { user: benBilgisi(tam), limitler: planBilgi(tam.plan) };
+  }],
+
+  // Giriş linki: önce kime ait olduğuna bakılır (link harcanmaz), kişi "Evet" deyince POST ile kullanılır.
+  // WhatsApp gibi uygulamaların link önizlemesi sadece sayfayı açar, linki harcamaz.
+  ['GET', '/api/giris-linki/:token', async (c) => {
+    await linkSiniri(c);
+    const t = c.params.token;
+    const r = girisLinkiGecerliMi(t) && await c.db.get(
+      `SELECT u.ad, u.soyad, u.kullanici_adi, u.foto_id, u.askida FROM giris_linkleri g JOIN users u ON u.id = g.user_id
+        WHERE g.id = $1 AND g.bitis > $2`,
+      [await girisLinkiId(c.env, t), simdi()],
+    );
+    if (!r || r.askida) await linkHatasi(c);
+    return {
+      kisi: { ad: r.ad, soyad: r.soyad, kullanici_adi: r.kullanici_adi, foto_id: r.foto_id || null },
+      ben: c.user ? { ad: c.user.ad, kullanici_adi: c.user.kullanici_adi } : null,
+    };
+  }],
+
+  ['POST', '/api/giris-linki/:token', async (c) => {
+    await linkSiniri(c);
+    const t = c.params.token;
+    // Silerek kullan: aynı link iki kez (aynı anda bile) çalışmaz
+    const g = girisLinkiGecerliMi(t) && await c.db.get(
+      'DELETE FROM giris_linkleri WHERE id = $1 AND bitis > $2 RETURNING user_id',
+      [await girisLinkiId(c.env, t), simdi()],
+    );
+    if (!g) await linkHatasi(c);
+    const u = await c.db.get('SELECT * FROM users WHERE id = $1', [g.user_id]);
+    if (!u || u.askida) throw hata(403, 'Hesabın askıya alındı. Yöneticiyle konuş.');
+    // Bu cihazda başka bir hesap açıksa onun oturumu kapanır
+    if (c.user?.oturum_id) await c.db.run('DELETE FROM sessions WHERE id = $1', [c.user.oturum_id]);
+    await oturumAc(c, u.id);
+    return { user: benBilgisi(u), limitler: planBilgi(u.plan) };
   }],
 
   ['POST', '/api/cikis', async (c) => {

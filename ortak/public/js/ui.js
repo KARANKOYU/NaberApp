@@ -51,6 +51,17 @@ const P = {
   duraklat: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>',
   yazi: '<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>',
   sec: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  menu: '<circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/>',
+  atac: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>',
+  kamera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  yeniSohbet: '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/>',
+  kisiEkle: '<circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6 1.5 0 3 .3 4 1M18 14v6M15 17h6"/>',
+  dosya: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>',
+  konum: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  durum: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 2.6"/><circle cx="12" cy="12" r="4"/>',
+  arsiv: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
+  bilgi: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  dil: '<path d="M4 6h16M4 12h10M4 18h7"/>',
 };
 
 export function ikon(ad, boyut = 22, kalinlik = 2) {
@@ -58,6 +69,66 @@ export function ikon(ad, boyut = 22, kalinlik = 2) {
 }
 
 export const okIkon = () => `<span class="ok">${ikon('ok', 20)}</span>`;
+
+// ----- Üst çubuk (WhatsApp gibi): başlık, geri, sağda tema düğmesi ve ⋮ menüsü -----
+export function temaAl() {
+  return document.documentElement.dataset.tema === 'acik' ? 'acik' : 'koyu';
+}
+export function temaDugmesi() {
+  const koyu = temaAl() === 'koyu';
+  return `<button class="ust-btn" data-tema-degistir aria-label="${koyu ? 'Açık temaya geç' : 'Karanlık temaya geç'}" title="${koyu ? 'Açık tema' : 'Karanlık tema'}">${ikon(koyu ? 'gunes' : 'ay', 22)}</button>`;
+}
+export function temaUygula(tema) {
+  document.documentElement.dataset.tema = tema;
+  try { localStorage.setItem('tema', tema); } catch { /* özel mod */ }
+  const renk = getComputedStyle(document.documentElement).getPropertyValue('--ust').trim();
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', renk || (tema === 'acik' ? '#ffffff' : '#0b141a'));
+  document.querySelectorAll('[data-tema-degistir]').forEach((b) => { b.outerHTML = temaDugmesi(); });
+}
+
+/**
+ * @param {{baslik:string, marka?:boolean, geri?:string|null, sag?:string, tema?:boolean, menu?:boolean, ekSinif?:string}} o
+ */
+export function ustBar({ baslik, marka = false, geri = null, sag = '', tema = true, menu = true, ekSinif = '' }) {
+  return `<header class="ust-bar ${geri ? 'geri-li' : ''} ${ekSinif}">
+    ${geri ? `<a class="ust-btn" href="${e(geri)}" aria-label="Geri">${ikon('geri', 24)}</a>` : ''}
+    <h1 class="tasma ${marka ? 'marka' : ''}">${e(baslik)}</h1>
+    ${sag}
+    ${tema ? temaDugmesi() : ''}
+    ${menu ? `<button class="ust-btn" data-genel-menu aria-label="Menü">${ikon('menu', 22)}</button>` : ''}
+  </header>`;
+}
+
+// ⋮ açılır menü: ogeler = [{ad, ikon?, href?, fn?, tehlike?}]
+export function acilirMenu(capa, ogeler) {
+  document.querySelectorAll('.acilir, .acilir-perde').forEach((x) => x.remove());
+  const perde = document.createElement('div');
+  perde.className = 'acilir-perde';
+  const m = document.createElement('div');
+  m.className = 'acilir';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = ogeler.filter(Boolean).map((o, i) => (o.href
+    ? `<a role="menuitem" href="${e(o.href)}" data-i="${i}" ${o.dis ? 'data-dis download' : ''} class="${o.tehlike ? 'tehlike-yazi' : ''}">${o.ikon ? `<span class="menu-ikon">${ikon(o.ikon, 20)}</span>` : ''}${e(o.ad)}</a>`
+    : `<button role="menuitem" data-i="${i}" class="${o.tehlike ? 'tehlike-yazi' : ''}">${o.ikon ? `<span class="menu-ikon">${ikon(o.ikon, 20)}</span>` : ''}${e(o.ad)}</button>`)).join('');
+  const liste = ogeler.filter(Boolean);
+  document.body.append(perde, m);
+  const r = capa.getBoundingClientRect();
+  m.style.top = `${Math.max(8, r.top + 4)}px`;
+  m.style.right = `${Math.max(8, window.innerWidth - r.right + 4)}px`;
+  const kapat = () => { m.remove(); perde.remove(); document.removeEventListener('keydown', tus); };
+  const tus = (ev) => { if (ev.key === 'Escape') kapat(); };
+  document.addEventListener('keydown', tus);
+  perde.addEventListener('click', kapat);
+  m.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-i]');
+    if (!b) return;
+    const o = liste[Number(b.dataset.i)];
+    kapat();
+    if (o.fn) { ev.preventDefault(); o.fn(); }
+  });
+  m.querySelector('[data-i]')?.focus();
+  return kapat;
+}
 
 // ----- Bildirim -----
 let toastZaman;
@@ -184,7 +255,7 @@ export function uzunBas(kok, secici, fn, { haric = 'input, textarea, select, [co
 }
 
 // ----- Görsel yardımcılar -----
-const AVATAR_RENK = ['#9B8CFF', '#FFB86B', '#6BD6FF', '#FF6BB5', '#FFE14D', '#C6F432', '#6BFFB8', '#FF8F6B'];
+const AVATAR_RENK = ['#A5B4FC', '#FDBA74', '#7DD3FC', '#F9A8D4', '#FDE68A', '#86EFAC', '#5EEAD4', '#FCA5A5', '#C4B5FD', '#BEF264'];
 export function renkSec(metin) {
   let h = 0;
   for (const ch of String(metin || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
@@ -366,11 +437,12 @@ export async function resimSikistir(dosya, { maxGenislik, maxKenar, kalite = 0.8
   throw new Error('Görsel yeterince küçültülemedi');
 }
 
-export function dosyaSec(accept = 'image/*') {
+export function dosyaSec(accept = 'image/*', capture = null) {
   return new Promise((coz) => {
     const i = document.createElement('input');
     i.type = 'file';
     i.accept = accept;
+    if (capture) i.setAttribute('capture', capture);
     i.onchange = () => coz(i.files[0] || null);
     i.click();
   });

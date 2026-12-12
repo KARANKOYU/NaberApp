@@ -70,7 +70,7 @@ async function groq(a, veri, mime) {
 }
 
 async function gemini(a, veri, mime) {
-  const model = a.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = a.GEMINI_MODEL || 'gemini-flash-latest';
   const taban = a.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com';
   const res = await fetch(`${taban}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',

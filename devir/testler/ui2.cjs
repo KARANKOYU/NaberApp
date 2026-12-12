@@ -32,9 +32,11 @@ const ek = Date.now().toString(36).slice(-4);
     await p.fill('input[name=kullanici_adi]', k);
     await p.fill('input[name=sifre]', 'sifre123');
     await p.click('button[type=submit]');
-    await p.waitForSelector('dialog.modal');
-    await p.click('dialog.modal [data-kapat]');
+    // Girişte karşılama penceresi yok; uygulama Sohbetler'de açılır
+    await p.waitForSelector('.sohbet-listesi');
   };
+  // Ataç menüsünden bir ek seç (Galeri/Belge/Anket/GIF)
+  const ekSec = async (p, k) => { await p.click('[data-ekler]'); await p.click(`dialog .ek-oge[data-cip=${k}]`); };
   const pa = await ctx('ali');
   const pb = await ctx('ayse');
   global.__sayfalar = [pa, pb];
@@ -46,7 +48,7 @@ const ek = Date.now().toString(36).slice(-4);
   await pa.click('#altmenu a[href="/naberapp"]');
   await pa.waitForSelector('.sohbet-listesi');
   await pa.screenshot({ path: `${OUT}/n1-liste.png` });
-  await pa.click('[data-sekme=arkadaslar]');
+  await pa.click('[data-yeni-sohbet]');
   await pa.waitForSelector('[data-kod-ekle]');
   await pa.fill('[data-kod-ekle] input', ayseKod);
   await pa.click('[data-kod-ekle] button');
@@ -61,7 +63,7 @@ const ek = Date.now().toString(36).slice(-4);
   await pb.waitForTimeout(400);
 
   // Ali: arkadaşlar → Ayşe'ye tıkla → sohbet
-  await pa.click('[data-sekme=arkadaslar]');
+  await pa.goto(BASE + '/naberapp?sekme=arkadaslar');
   await pa.waitForSelector('[data-arkadas]');
   await pa.click('[data-arkadas]');
   await pa.waitForSelector('.sohbet-ekran [data-girdi]');
@@ -88,7 +90,7 @@ const ek = Date.now().toString(36).slice(-4);
   await pb.keyboard.press('Enter');
   await pb.waitForSelector('.mesaj.giden .alinti');
   // Ayşe anket
-  await pb.click('[data-cip=anket]');
+  await ekSec(pb, 'anket');
   await pb.fill('dialog [data-soru]', 'Akşam ne yapalım?');
   const sec = await pb.$$('dialog [data-secenekler] input');
   await sec[0].fill('Sinema'); await sec[1].fill('Yürüyüş');
@@ -103,21 +105,21 @@ const ek = Date.now().toString(36).slice(-4);
   await pa.waitForSelector('.mesaj.gelen .anket-secenek.secili');
   await pa.waitForSelector('.tik.okundu', { timeout: 12000 });
   // Ali GIF gönder
-  await pa.click('[data-cip=gif]');
+  await ekSec(pa, 'gif');
   await pa.waitForSelector('dialog .gif-sec');
   await pa.screenshot({ path: `${OUT}/n6-gif.png` });
   await pa.click('dialog .gif-sec >> nth=0');
   await pa.waitForSelector('.mesaj.giden .gif-kutu');
   // Ali fotoğraf gönder (yapıştırma yolu yerine dosya seçimi)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
-  const [fc] = await Promise.all([pa.waitForEvent('filechooser'), pa.click('[data-cip=foto]')]);
+  const [fc] = await Promise.all([pa.waitForEvent('filechooser'), ekSec(pa, 'foto')]);
   await fc.setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png });
   await pa.waitForSelector('dialog [data-gonder]');
   await pa.fill('dialog [data-aciklama]', 'Bak buna');
   await pa.click('dialog [data-gonder]');
   await pa.waitForSelector('.mesaj.giden .medya-kutu img', { timeout: 10000 });
   // Normal kullanıcı dosya: Premium kartı
-  await pa.click('[data-cip=dosya]');
+  await ekSec(pa, 'dosya');
   await pa.waitForSelector('dialog .premium-kart');
   await pa.click('dialog [data-kapat]');
   await pa.waitForTimeout(300);
@@ -126,7 +128,7 @@ const ek = Date.now().toString(36).slice(-4);
   // Ayşe: fotoğrafı ve GIF'i görsün; tek gösterimlik gönder
   await pb.waitForSelector('.mesaj.gelen .medya-kutu img', { timeout: 12000 });
   await pb.waitForSelector('.mesaj.gelen .gif-kutu', { timeout: 12000 });
-  const [fc2] = await Promise.all([pb.waitForEvent('filechooser'), pb.click('[data-cip=foto]')]);
+  const [fc2] = await Promise.all([pb.waitForEvent('filechooser'), ekSec(pb, 'foto')]);
   await fc2.setFiles({ name: 'gizli.png', mimeType: 'image/png', buffer: png });
   await pb.check('dialog [data-tek]');
   await pb.click('dialog [data-gonder]');
@@ -171,12 +173,13 @@ const ek = Date.now().toString(36).slice(-4);
   await pa.goto(BASE + '/naberapp');
   await pa.waitForSelector('.bahis-rozet', { timeout: 20000 });
   await pa.screenshot({ path: `${OUT}/n11-ali-liste.png` });
-  // Ali "Ben" (normal plan) → Premium
+  // Ali "Yeni sohbet" → "Ali (Sen)" (normal plan) → Premium
+  await pa.click('[data-yeni-sohbet]');
   await pa.click('[data-kendime]');
   await pa.waitForSelector('dialog .premium-kart');
   await pa.click('dialog [data-kapat]');
-  // Ayşe: Ben → kendime + notlar
-  await pb.goto(BASE + '/naberapp');
+  // Ayşe: Yeni sohbet → kendime + notlar
+  await pb.goto(BASE + '/naberapp?sekme=arkadaslar');
   await pb.click('[data-kendime]');
   await pb.waitForSelector('.sohbet-ekran');
   await pb.fill('[data-girdi]', 'süt al');

@@ -1,8 +1,8 @@
-// NaberApp ana ekranı: Sohbetler / Arkadaşlar / İstekler sekmeleri.
+// NaberApp ana ekranı (WhatsApp düzeni): sohbet listesi; "Yeni sohbet" (arkadaşlar) ve istekler ekranları.
 import { api } from '../api.js';
 import { durum } from '../durum.js';
 import {
-  e, ikon, avatar, rozet, toast, kopyala, paylas, kisaZaman, premiumKart, yukleniyorHtml, onay, modal, uzunBas,
+  e, ikon, avatar, rozet, toast, kopyala, paylas, kisaZaman, premiumKart, yukleniyorHtml, onay, modal, uzunBas, ustBar,
 } from '../ui.js';
 import { sb, baslat, dinle, modAyarla, listeYenile } from '../naber/senkron.js';
 import { kaliciDepolamaIste } from '../naber/depo.js';
@@ -13,33 +13,42 @@ export default async function (el, { sorgu }) {
   let arama = '';
   let arkadasVeri = null;
   let arsivAcik = false;
+  let filtre = 'tumu';
   const ben = durum.ben;
 
   el.innerHTML = `
     <div class="sayfa naber-liste">
-      <div class="ic yigin">
-        <div class="satir arali">
-          <h1 class="naber-baslik">NaberApp</h1>
-          <div class="satir" style="gap:8px">
-            <button class="ikon-btn" data-kod aria-label="Arkadaş kodum">${ikon('kullanici', 20)}</button>
-            <a class="ikon-btn" href="/ayarlar#gizlilik" aria-label="Gizlilik ayarları">${ikon('ayarlar', 20)}</a>
-          </div>
-        </div>
-        <label class="arama">${ikon('ara', 20)}<input type="search" placeholder="Sohbet veya kişi ara" aria-label="Ara" data-ara></label>
-      </div>
-      <div class="sekmeler" role="tablist" data-sekmeler></div>
-      <div class="ic" data-icerik>${yukleniyorHtml()}</div>
+      <div data-ust></div>
+      <div class="ic"><label class="arama">${ikon('ara', 20)}<input type="search" placeholder="Ara" aria-label="Ara" data-ara></label></div>
+      <div class="cipler" role="group" aria-label="Filtre" data-filtreler></div>
+      <div data-icerik>${yukleniyorHtml()}</div>
     </div>
-    <button class="btn yuzen" data-yeni-grup>${ikon('grup', 22)} Yeni grup${durum.limitler?.grup ? '' : ' <span class="rozet premium">PREMIUM</span>'}</button>`;
+    ${durum.ozellikler?.kumru ? `<a class="yuzen-kumru" href="/kumru" data-yuzen aria-label="Kumru v2 AI'a sor" title="Kumru v2 AI">${ikon('kumru', 24)}</a>` : ''}
+    <button class="btn yuzen" data-yeni-sohbet data-yuzen aria-label="Yeni sohbet" title="Yeni sohbet">${ikon('yeniSohbet', 24)}</button>`;
 
   const icerik = el.querySelector('[data-icerik]');
-  const sekmelerEl = el.querySelector('[data-sekmeler]');
+  const ustEl = el.querySelector('[data-ust]');
+  const filtreEl = el.querySelector('[data-filtreler]');
+  const bekleyenSayi = () => (sb.bekleyen.istek || 0) + (sb.bekleyen.davet || 0);
 
+  // Üst çubuk + filtreler moda göre değişir (data-sekme: testler bu adlarla gezer)
+  let cizilenUst = null;
   function sekmeleriCiz() {
-    const n = (sb.bekleyen.istek || 0) + (sb.bekleyen.davet || 0);
-    const s = [['sohbetler', 'Sohbetler'], ['arkadaslar', 'Arkadaşlar'], ['istekler', 'İstekler']];
-    sekmelerEl.innerHTML = s.map(([k, ad]) => `<button class="sekme" role="tab" aria-selected="${sekme === k}" data-sekme="${k}">${ad}${
-      k === 'istekler' && n ? ` <span class="sayac-rozet">${n}</span>` : ''}</button>`).join('');
+    if (cizilenUst !== sekme) {
+      cizilenUst = sekme;
+      ustEl.innerHTML = sekme === 'sohbetler'
+        ? ustBar({ baslik: 'NaberApp', marka: true })
+        : ustBar({ baslik: sekme === 'istekler' ? 'İstekler ve davetler' : 'Yeni sohbet', geri: '/naberapp', menu: false });
+    }
+    if (sekme === 'sohbetler') {
+      filtreEl.classList.remove('gizli');
+      filtreEl.innerHTML = [['tumu', 'Tümü'], ['okunmamis', 'Okunmamış'], ['gruplar', 'Gruplar']]
+        .map(([k, ad]) => `<button class="cip" aria-pressed="${filtre === k}" data-filtre="${k}">${ad}</button>`).join('');
+    } else {
+      filtreEl.classList.add('gizli');
+    }
+    el.querySelectorAll('[data-yuzen]').forEach((b) => b.classList.toggle('gizli', sekme !== 'sohbetler'));
+    el.querySelector('[data-ara]').closest('.ic').classList.toggle('gizli', sekme === 'istekler');
   }
 
   function cizSohbetler() {
@@ -47,55 +56,50 @@ export default async function (el, { sorgu }) {
     const now = Date.now();
     const sirala = (a, b) => (b.sabit || 0) - (a.sabit || 0)
       || (b.son_mesaj?.olusturma || b.olusturma || 0) - (a.son_mesaj?.olusturma || a.olusturma || 0);
+    const gorunenAd = (s) => (s.tip === 'genel' ? 'Genel sohbet' : s.tip === 'kendime' ? `${ben.ad} (Sen)` : s.ad || 'Sohbet');
     const tum = [...sb.sohbetler.values()]
-      .filter((s) => s.tip !== 'kendime' && s.tip !== 'genel')
-      .filter((s) => !q || (s.ad || '').toLocaleLowerCase('tr').includes(q));
+      .filter((s) => s.tip !== 'kendime' || s.son_mesaj)
+      .map((s) => ({ ...s, ad: gorunenAd(s) }))
+      .filter((s) => !q || s.ad.toLocaleLowerCase('tr').includes(q))
+      .filter((s) => filtre !== 'okunmamis' || s.okunmamis)
+      .filter((s) => filtre !== 'gruplar' || s.tip === 'grup' || s.tip === 'genel');
     const arsivli = tum.filter((s) => s.arsiv).sort(sirala);
     const liste = (arsivAcik ? arsivli : tum.filter((s) => !s.arsiv)).sort(sirala);
-    const genel = sb.sohbetler.get('genel');
-    const kendime = [...sb.sohbetler.values()].find((s) => s.tip === 'kendime');
     const satir = (s) => {
       const sessiz = (s.sessiz_bitis || 0) > now;
       const okunmamis = s.okunmamis || 0;
       return `<a class="sohbet-satir ${okunmamis ? 'okunmamis' : ''}" href="/naberapp/s/${encodeURIComponent(s.id)}" data-sohbet="${e(s.id)}">
-        ${sohbetAvatar(s)}
+        ${s.tip === 'kendime' ? kisiAvatar(ben) : sohbetAvatar(s)}
         <span class="metinler">
           <span class="ust"><b class="tasma">${e(s.ad || 'Sohbet')}</b>${s.tip === 'birebir' && s.karsi ? rozet(s.karsi.plan) : ''}
             ${sessiz ? `<span class="soluk" title="Sessizde">${ikon('ses', 14)}</span>` : ''}
-            ${s.sabit && !arsivAcik ? '<span class="soluk" title="Sabitlendi">📌</span>' : ''}
+            ${s.sabit && !arsivAcik ? '<span class="soluk" title="Sabitlendi" aria-label="Sabitlendi">📌</span>' : ''}
             <span class="zaman">${s.son_mesaj ? kisaZaman(s.son_mesaj.olusturma) : ''}</span></span>
           <span class="alt"><span class="tasma">${e(onizlemeMetni(s, ben))}</span>
             ${s.bahsedildi ? '<span class="bahis-rozet">@</span>' : ''}
             ${okunmamis ? `<span class="okunmamis-rozet ${sessiz ? 'sessiz' : ''}">${okunmamis > 99 ? '99+' : okunmamis}</span>` : ''}</span>
         </span></a>`;
     };
-    const kendimeSatir = !q || 'ben kendime notlarım'.includes(q) ? `
-      <button class="sohbet-satir" data-kendime>
-        ${kisiAvatar(ben)}
-        <span class="metinler">
-          <span class="ust"><b>Ben</b>${durum.limitler?.kendime ? '' : '<span class="rozet premium">PREMIUM</span>'}
-            <span class="zaman">${kendime?.son_mesaj ? kisaZaman(kendime.son_mesaj.olusturma) : ''}</span></span>
-          <span class="alt"><span class="tasma">Kendime mesajlar · Notlarım</span></span>
-        </span></button>` : '';
     if (arsivAcik) {
       icerik.innerHTML = `
         <div class="sohbet-listesi">
-          <button class="sohbet-satir arsiv-satir" data-arsiv-kapat>${ikon('geri', 20)}<b>Arşivlenmiş sohbetler</b></button>
+          <button class="sohbet-satir arsiv-satir" data-arsiv-kapat><span class="arsiv-ikon">${ikon('geri', 22)}</span><b>Arşivlenmiş sohbetler</b></button>
           ${liste.map(satir).join('')}
         </div>
         ${!liste.length ? '<div class="bos-durum kucuk-yazi">Arşivde sohbet yok.</div>' : ''}`;
       return;
     }
     const arsivOkunmamis = arsivli.reduce((n, s) => n + (s.okunmamis ? 1 : 0), 0);
+    const bekleyen = bekleyenSayi();
+    const bos = filtre === 'okunmamis' ? 'Okunmamış sohbet yok.' : filtre === 'gruplar' ? 'Henüz bir grupta değilsin.'
+      : 'Henüz sohbetin yok. Sağ alttaki düğmeye bas, arkadaşını kodla ekle ve yaz.';
     icerik.innerHTML = `
       <div class="sohbet-listesi">
-        ${arsivli.length ? `<button class="sohbet-satir arsiv-satir" data-arsiv-ac>${ikon('indir', 20)}<b class="esnek">Arşiv</b><span class="soluk">${arsivli.length}${arsivOkunmamis ? ` · ${arsivOkunmamis} okunmamış` : ''}</span></button>` : ''}
-        ${kendimeSatir}
-        ${genel && !genel.arsiv && (!q || 'genel sohbet'.includes(q)) ? satir({ ...genel, ad: 'Genel sohbet' }) : ''}
+        ${bekleyen && !q ? `<a class="sohbet-satir arsiv-satir" href="/naberapp?sekme=istekler" data-sekme="istekler"><span class="arsiv-ikon">${ikon('kisiEkle', 22)}</span><b class="esnek">Arkadaşlık istekleri ve davetler</b><span class="okunmamis-rozet">${bekleyen}</span></a>` : ''}
+        ${arsivli.length ? `<button class="sohbet-satir arsiv-satir" data-arsiv-ac><span class="arsiv-ikon">${ikon('arsiv', 22)}</span><b class="esnek">Arşivlenmiş</b><span class="${arsivOkunmamis ? 'okunmamis-rozet' : 'soluk'}">${arsivOkunmamis || arsivli.length}</span></button>` : ''}
         ${liste.map(satir).join('')}
       </div>
-      ${!liste.length && !arsivli.length ? `<div class="bos-durum kucuk-yazi">Henüz özel sohbetin yok. Arkadaşlar sekmesinden kodla arkadaş ekle, sonra ona yaz.</div>` : ''}
-      <p class="soluk kucuk-yazi orta">Sohbete uzun bas${matchMedia('(pointer: coarse)').matches ? '' : ' ya da sağ tıkla'}: sabitle, arşivle, sessize al.</p>`;
+      ${!liste.length ? `<div class="bos-durum kucuk-yazi">${bos}</div>` : ''}`;
   }
 
   async function cizArkadaslar(tazele = false) {
@@ -107,33 +111,50 @@ export default async function (el, { sorgu }) {
     if (sekme === 'istekler') return cizIstekler();
     const q = arama.toLocaleLowerCase('tr');
     const liste = arkadasVeri.arkadaslar.filter((a) => !q || `${a.ad} ${a.soyad} ${a.kullanici_adi}`.toLocaleLowerCase('tr').includes(q));
+    const bekleyen = bekleyenSayi();
+    const p = durum.limitler || {};
     icerik.innerHTML = `
-      <div class="yigin buyuk">
+      <div class="sohbet-listesi">
+        <button class="sohbet-satir" data-yeni-grup>
+          <span class="liste-ikon">${ikon('grup', 24)}</span>
+          <span class="metinler"><span class="ust"><b>Yeni grup</b>${p.grup ? '' : rozet('premium')}</span></span>
+        </button>
+        <button class="sohbet-satir" data-kendime>
+          ${kisiAvatar(ben)}
+          <span class="metinler"><span class="ust"><b>${e(ben.ad)} (Sen)</b>${p.kendime ? '' : rozet('premium')}</span>
+            <span class="alt"><span class="tasma">Kendine mesaj gönder · Notlarım</span></span></span>
+        </button>
+        ${bekleyen ? `<a class="sohbet-satir" href="/naberapp?sekme=istekler" data-sekme="istekler">
+          <span class="liste-ikon gri">${ikon('kisiEkle', 24)}</span>
+          <span class="metinler"><span class="ust"><b>İstekler ve davetler</b></span></span><span class="okunmamis-rozet">${bekleyen}</span>
+        </a>` : ''}
+      </div>
+      <div class="ic yigin" style="padding-top:8px;padding-bottom:8px">
         <div class="kart ince yigin">
-          <div class="satir arali">
-            <div><div class="soluk kucuk-yazi">Arkadaş kodun</div><div class="kod-buyuk">${e(arkadasVeri.kod)}</div></div>
-            <div class="satir" style="gap:8px">
-              <button class="ikon-btn" data-kod-kopyala aria-label="Kodu kopyala">${ikon('kopyala', 20)}</button>
-              <button class="ikon-btn" data-kod-paylas aria-label="Kodu paylaş">${ikon('paylas', 20)}</button>
-            </div>
-          </div>
+          <b>Arkadaş ekle</b>
           <form class="satir" data-kod-ekle style="gap:8px">
             <input class="girdi" name="kod" placeholder="Arkadaşının kodu (ABC-123)" maxlength="7" autocomplete="off" autocapitalize="characters" aria-label="Arkadaş kodu">
             <button class="btn orta-boy" type="submit">Ekle</button>
           </form>
+          <div class="satir arali">
+            <span class="soluk kucuk-yazi">Senin kodun <b class="kod-buyuk" style="font-size:16px;color:var(--yazi)">${e(arkadasVeri.kod)}</b></span>
+            <span class="satir" style="gap:4px">
+              <button class="ust-btn" data-kod-kopyala aria-label="Kodu kopyala">${ikon('kopyala', 20)}</button>
+              <button class="ust-btn" data-kod-paylas aria-label="Kodu paylaş">${ikon('paylas', 20)}</button>
+            </span>
+          </div>
         </div>
-        <div class="yigin kucuk">
-          <h2 class="alt-baslik">Arkadaşlar <span class="soluk">${arkadasVeri.arkadaslar.length}</span></h2>
-          ${liste.length ? liste.map((a) => `
-            <button class="sohbet-satir" data-arkadas="${e(a.id)}">
-              ${kisiAvatar(a, a.durum?.cevrimici)}
-              <span class="metinler">
-                <span class="ust"><b class="tasma">${e(a.ad)} ${e(a.soyad || '')}</b>${rozet(a.plan)}</span>
-                <span class="alt"><span class="tasma">${e(durumYazisi(a.durum) || '@' + a.kullanici_adi)}</span></span>
-              </span>
-              <span class="ok">${ikon('sohbet', 20)}</span>
-            </button>`).join('') : '<div class="bos-durum kucuk-yazi">Henüz arkadaşın yok. Kodunu paylaş ya da arkadaşının kodunu yaz.</div>'}
-        </div>
+      </div>
+      <h2 class="bolum-ad">Arkadaşların · ${arkadasVeri.arkadaslar.length}</h2>
+      <div class="sohbet-listesi">
+        ${liste.length ? liste.map((a) => `
+          <button class="sohbet-satir" data-arkadas="${e(a.id)}">
+            ${kisiAvatar(a, a.durum?.cevrimici)}
+            <span class="metinler">
+              <span class="ust"><b class="tasma">${e(a.ad)} ${e(a.soyad || '')}</b>${rozet(a.plan)}</span>
+              <span class="alt"><span class="tasma">${e(durumYazisi(a.durum) || '@' + a.kullanici_adi)}</span></span>
+            </span>
+          </button>`).join('') : '<div class="bos-durum kucuk-yazi">Henüz arkadaşın yok. Kodunu paylaş ya da arkadaşının kodunu yaz.</div>'}
       </div>`;
   }
 
@@ -147,7 +168,7 @@ export default async function (el, { sorgu }) {
         <span class="satir" style="gap:6px">${sag}</span>
       </div>`;
     icerik.innerHTML = `
-      <div class="yigin buyuk">
+      <div class="ic yigin buyuk" style="padding-top:8px">
         <div class="yigin kucuk">
           <h2 class="alt-baslik">Gelen istekler</h2>
           ${v.gelen.length ? v.gelen.map((r) => kisiSatir(r.kisi, `
@@ -172,6 +193,18 @@ export default async function (el, { sorgu }) {
           ${v.giden.length ? v.giden.map((r) => kisiSatir(r.kisi, `<button class="btn kucuk ikincil" data-istek="${r.id}" data-islem="iptal">Geri al</button>`)).join('') : '<p class="soluk kucuk-yazi">Bekleyen yok.</p>'}
         </div>
       </div>`;
+  }
+
+  // Yeni sohbet / istekler ekranı: geri tuşu listeye dönsün diye geçmişe eklenir
+  function sekmeyeGec(yeni) {
+    if (yeni === sekme) return;
+    sekme = yeni;
+    const yol = sekme === 'sohbetler' ? '/naberapp' : `/naberapp?sekme=${sekme}`;
+    history.pushState({}, '', yol);
+    el.querySelector('[data-ara]').value = '';
+    arama = '';
+    window.scrollTo(0, 0);
+    ciz();
   }
 
   async function ciz() {
@@ -241,10 +274,15 @@ export default async function (el, { sorgu }) {
       cizSohbetler();
       return;
     }
-    if (t.dataset.sekme) {
-      sekme = t.dataset.sekme;
-      history.replaceState({}, '', sekme === 'sohbetler' ? '/naberapp' : `/naberapp?sekme=${sekme}`);
-      ciz();
+    if (t.dataset.filtre) {
+      filtre = t.dataset.filtre;
+      sekmeleriCiz();
+      cizSohbetler();
+    } else if (t.dataset.sekme) {
+      ev.preventDefault();
+      sekmeyeGec(t.dataset.sekme);
+    } else if (t.hasAttribute('data-yeni-sohbet')) {
+      sekmeyeGec('arkadaslar');
     } else if (t.hasAttribute('data-kod')) {
       kodGoster();
     } else if (t.hasAttribute('data-kod-kopyala')) {

@@ -67,7 +67,9 @@ function soruDogrula(s, i) {
     if (!Array.isArray(s.siklar) || s.siklar.length < 2 || s.siklar.length > 4) {
       throw hata(400, `${n}. soruda 2-4 şık olmalı`);
     }
-    siklar = s.siklar.map((x, j) => metin(x, SINIRLAR.sik, { alan: `${n}. sorunun ${j + 1}. şıkkı` }));
+    // Resmi olan şıkta yazı isteğe bağlı (resim sahipliği ve plan aşağıda kontrol edilir)
+    const resimli = (j) => Array.isArray(s.sik_gorseller) && typeof s.sik_gorseller[j] === 'string' && s.sik_gorseller[j].length > 0;
+    siklar = s.siklar.map((x, j) => metin(x, SINIRLAR.sik, { bos: resimli(j), alan: `${n}. sorunun ${j + 1}. şıkkı` }));
     if (tip === 'coktan') {
       dogru = tamsayi(s.dogru_index, { min: 0, max: siklar.length - 1, alan: `${n}. sorunun doğru cevabı` });
     }
@@ -226,7 +228,7 @@ export const rotalar = [
   ['GET', '/api/hazir-sorular', async (c) => {
     girisGerekli(c);
     const rows = await c.db.all('SELECT * FROM preset_questions ORDER BY id');
-    return { sorular: rows.map((r) => ({ id: r.id, tip: r.tip, soru: r.soru, siklar: jsonOku(r.siklar_json, []), dogru_index: r.dogru_index })) };
+    return { sorular: rows.map((r) => ({ id: r.id, kategori: r.kategori || 'Genel', tip: r.tip, soru: r.soru, siklar: jsonOku(r.siklar_json, []), dogru_index: r.dogru_index })) };
   }],
 
   ['POST', '/api/testler', async (c) => {

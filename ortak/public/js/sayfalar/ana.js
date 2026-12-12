@@ -1,17 +1,15 @@
+// Testler sekmesi: yeni test, kendi testlerin, çözdüğün testler (WhatsApp listesi gibi)
 import { api } from '../api.js';
-import { e, ikon, okIkon, avatar, kapakHtml, miniKapak, kalanGun, iyelik, uygulamaIcindeMi } from '../ui.js';
-import { durum } from '../durum.js';
+import { e, ikon, okIkon, miniKapak, kalanGun, iyelik, ustBar, yukleniyorHtml } from '../ui.js';
 
-export function testKarti(t) {
+export function testSatiri(t) {
   const gun = kalanGun(t.expires_at);
-  const etiket = `<span class="etiket ${gun <= 3 ? 'az' : ''}">${gun} gün kaldı</span>`;
   return `
-  <a class="test-kart" href="/test/${e(t.id)}">
-    ${kapakHtml(t, { etiket })}
-    <div class="alt">
-      <div class="metinler"><b class="tasma">${e(t.baslik)}</b><span>${t.cozen} kişi çözdü</span></div>
-      <span class="ok-yuvarlak">${ikon('ok', 18, 2.2)}</span>
-    </div>
+  <a class="liste-satir" href="/test/${e(t.id)}">
+    ${miniKapak(t)}
+    <div class="metinler"><b class="tasma">${e(t.baslik)}</b>
+      <span>${t.cozen ? `${t.cozen} kişi çözdü` : 'Henüz çözen yok'} · <span style="${gun <= 3 ? 'color:var(--kirmizi)' : ''}">${gun} gün kaldı</span></span></div>
+    ${okIkon()}
   </a>`;
 }
 
@@ -19,66 +17,41 @@ export function cozulenSatiri(t) {
   return `
   <a class="liste-satir" href="/test/${e(t.id)}">
     ${miniKapak(t)}
-    <div class="metinler"><b class="tasma">${e(iyelik(t.sahip_ad))} testi</b><span>${t.toplam ? `${t.puan}/${t.toplam}` : 'Anket'} · ${t.sira}. sıradasın</span></div>
+    <div class="metinler"><b class="tasma">${e(iyelik(t.sahip_ad))} testi</b><span>${t.toplam ? `Puanın ${t.puan}/${t.toplam}` : 'Anket'} · ${t.sira}. sıradasın</span></div>
     ${okIkon()}
   </a>`;
 }
 
 export default async function ana(el) {
-  const u = durum.ben;
-  const oz = durum.ozellikler || {};
   el.innerHTML = `
   <div class="sayfa">
-    <header class="ic satir arali">
-      <div class="selam"><p>Merhaba,</p><h1>${e(u.ad)}</h1></div>
-      <a href="/ayarlar" aria-label="Profil ve ayarlar" style="text-decoration:none">${avatar(u)}</a>
-    </header>
-
-    ${uygulamaIcindeMi() ? '' : `
-    <div class="ic">
-      <a class="duz-kart" href="${e(oz.apk_url || '/indir/naberapp.apk')}" data-dis download>
-        <span class="ikon-kutu">${ikon('indir', 22, 2.2)}</span>
-        <span class="metinler"><b>Android uygulamasını indir</b><span>APK · çıkartmaları direkt WhatsApp'a ekler</span></span>
-        ${okIkon()}
-      </a>
-    </div>`}
-
-    <div class="ic yigin">
+    ${ustBar({ baslik: 'Testler' })}
+    <div class="ic yigin kucuk">
       <a class="btn tam buyuk" href="/test/yeni">${ikon('arti', 22, 2.5)} Yeni test oluştur</a>
-      ${oz.kumru ? `
-      <a class="duz-kart" href="/kumru">
-        <span class="ikon-kutu" style="background:var(--mor);color:#0f1115">${ikon('kumru', 22)}</span>
-        <span class="metinler"><b>Kumru v2 AI'a sor</b><span>Uygulamayla ilgili her şeyi bilir (iddiası bu)</span></span>
-        ${okIkon()}
-      </a>` : ''}
+      <p class="soluk kucuk-yazi orta" style="margin:0">Kendin hakkında sorular yaz, linki arkadaşlarına gönder. Kim seni daha iyi tanıyor, skor tablosunda gör.</p>
     </div>
-
-    <section class="yigin" style="gap:16px" id="testlerim">
+    <section id="testlerim">
       <div class="ic bolum-baslik"><h2>Testlerim</h2></div>
-      <div class="yukleniyor"><div class="donen"></div></div>
+      ${yukleniyorHtml()}
     </section>
-
-    <section class="ic yigin kucuk" id="cozduklerim">
-      <div class="bolum-baslik"><h2>Çözdüklerim</h2></div>
-      <div class="yukleniyor"><div class="donen"></div></div>
+    <section id="cozduklerim">
+      <div class="ic bolum-baslik"><h2>Çözdüklerim</h2></div>
+      ${yukleniyorHtml()}
     </section>
   </div>`;
 
   const [benim, cozdugum] = await Promise.all([api('/api/testlerim'), api('/api/cozduklerim')]);
+  const tum = (href, n) => (n > 5 ? `<a class="tumu" href="${href}">Tümü (${n})${ikon('ok', 16, 2.2)}</a>` : '');
 
-  const tum = (href, n) => (n > 5 ? `<a class="tumu" href="${href}">Tümünü gör${ikon('ok', 18, 2.2)}</a>` : '');
-
-  const s1 = el.querySelector('#testlerim');
-  s1.innerHTML = `
+  el.querySelector('#testlerim').innerHTML = `
     <div class="ic bolum-baslik"><h2>Testlerim</h2>${tum('/testlerim', benim.toplam)}</div>
     ${benim.testler.length
-    ? `<div class="yatay">${benim.testler.map(testKarti).join('')}</div>`
-    : `<div class="ic"><div class="kart ince soluk">Henüz testin yok. İlk testini oluştur, linki arkadaşlarına at.</div></div>`}`;
+    ? `<div class="tam-liste">${benim.testler.map(testSatiri).join('')}</div>`
+    : '<p class="ic soluk" style="margin:4px 0 0">Henüz testin yok. Yukarıdaki düğmeyle ilk testini oluştur.</p>'}`;
 
-  const s2 = el.querySelector('#cozduklerim');
-  s2.innerHTML = `
-    <div class="bolum-baslik"><h2>Çözdüklerim</h2>${tum('/cozduklerim', cozdugum.toplam)}</div>
+  el.querySelector('#cozduklerim').innerHTML = `
+    <div class="ic bolum-baslik"><h2>Çözdüklerim</h2>${tum('/cozduklerim', cozdugum.toplam)}</div>
     ${cozdugum.testler.length
-    ? cozdugum.testler.map(cozulenSatiri).join('')
-    : '<p class="soluk" style="margin:0">Henüz test çözmedin. Arkadaşlarından link iste.</p>'}`;
+    ? `<div class="tam-liste">${cozdugum.testler.map(cozulenSatiri).join('')}</div>`
+    : '<p class="ic soluk" style="margin:4px 0 0">Henüz test çözmedin. Bir arkadaşın test linki gönderince açman yeter; çözdüklerin burada durur.</p>'}`;
 }

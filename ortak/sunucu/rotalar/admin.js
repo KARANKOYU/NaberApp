@@ -132,15 +132,15 @@ export const rotalar = [
   ['GET', '/api/admin/hazir-sorular', async (c) => {
     adminGerekli(c);
     const rows = await c.db.all('SELECT * FROM preset_questions ORDER BY id');
-    return { sorular: rows.map((r) => ({ id: r.id, tip: r.tip, soru: r.soru, siklar: jsonOku(r.siklar_json, []), dogru_index: r.dogru_index })) };
+    return { sorular: rows.map((r) => ({ id: r.id, kategori: r.kategori || 'Genel', tip: r.tip, soru: r.soru, siklar: jsonOku(r.siklar_json, []), dogru_index: r.dogru_index })) };
   }],
 
   ['POST', '/api/admin/hazir-sorular', async (c) => {
     adminGerekli(c);
     const s = hazirDogrula(await c.body());
     const r = await c.db.get(
-      'INSERT INTO preset_questions (tip, soru, siklar_json, dogru_index) VALUES ($1, $2, $3, $4) RETURNING id',
-      [s.tip, s.soru, JSON.stringify(s.siklar), s.dogru],
+      'INSERT INTO preset_questions (kategori, tip, soru, siklar_json, dogru_index) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [s.kategori, s.tip, s.soru, JSON.stringify(s.siklar), s.dogru],
     );
     return { id: r.id };
   }],
@@ -149,8 +149,8 @@ export const rotalar = [
     adminGerekli(c);
     const s = hazirDogrula(await c.body());
     await c.db.run(
-      'UPDATE preset_questions SET tip = $1, soru = $2, siklar_json = $3, dogru_index = $4 WHERE id = $5',
-      [s.tip, s.soru, JSON.stringify(s.siklar), s.dogru, Number(c.params.id) || 0],
+      'UPDATE preset_questions SET kategori = $1, tip = $2, soru = $3, siklar_json = $4, dogru_index = $5 WHERE id = $6',
+      [s.kategori, s.tip, s.soru, JSON.stringify(s.siklar), s.dogru, Number(c.params.id) || 0],
     );
     return { ok: true };
   }],
@@ -387,6 +387,7 @@ function hazirDogrula(b) {
   const tip = b.tip;
   if (!['coktan', 'dogruyanlis', 'anket'].includes(tip)) throw hata(400, 'Geçersiz tip');
   const soru = metin(b.soru, SINIRLAR.soru, { alan: 'Soru' });
+  const kategori = metin(b.kategori, 30, { bos: true, alan: 'Kategori' }) || 'Genel';
   let siklar = ['Doğru', 'Yanlış'];
   let dogru = null;
   if (tip !== 'dogruyanlis') {
@@ -399,5 +400,5 @@ function hazirDogrula(b) {
       dogru = tamsayi(b.dogru_index, { min: 0, max: siklar.length - 1, alan: 'Doğru cevap' });
     }
   }
-  return { tip, soru, siklar, dogru };
+  return { kategori, tip, soru, siklar, dogru };
 }

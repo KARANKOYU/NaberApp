@@ -1,6 +1,6 @@
 // Uygulama girişi: oturum durumu, yönlendirici (History API) ve alt menü.
 import { api } from './api.js';
-import { e, ikon, modal, toast } from './ui.js';
+import { e, ikon, modal, toast, acilirMenu, temaAl, temaUygula, uygulamaIcindeMi } from './ui.js';
 import { durum } from './durum.js';
 import * as senkron from './naber/senkron.js';
 
@@ -23,7 +23,8 @@ const sayfalar = {
 
 // [desen, sayfa, girişGerekli, menüSekmesi]
 const ROTALAR = [
-  [/^\/$/, 'ana', true, 'testler'],
+  [/^\/$/, 'yonlendir', true, null, { hedef: '/naberapp' }],
+  [/^\/testler$/, 'ana', true, 'testler'],
   [/^\/giris$/, 'giris', false, null],
   [/^\/test\/yeni$/, 'testOlustur', true, 'testler'],
   [/^\/test\/([A-Za-z0-9]{8})$/, 'test', false, 'testler'],
@@ -66,12 +67,12 @@ function menuCiz(aktif) {
   document.body.classList.toggle('menusuz', !gorunur);
   if (!gorunur) return;
   const ogeler = [
-    ['testler', '/', 'testler', 'Testler'],
-    ['naberapp', '/naberapp', 'sohbet', 'NaberApp'],
+    ['naberapp', '/naberapp', 'sohbet', 'Sohbetler'],
+    ['testler', '/testler', 'testler', 'Testler'],
     ['cikartma', '/cikartma', 'cikartma', 'Çıkartma'],
   ];
   nav.innerHTML = `<div class="ic-menu">${ogeler.map(([k, href, ik, ad]) => `
-    <a href="${href}" ${aktif === k ? 'aria-current="page"' : ''}>${ikon(ik, 24)}${ad}${
+    <a href="${href}" ${aktif === k ? 'aria-current="page"' : ''}><span class="nav-ikon">${ikon(ik, 22)}</span>${ad}${
   k === 'naberapp' && durum.rozetler?.naberapp ? `<span class="sayac-rozet">${durum.rozetler.naberapp}</span>` : ''}</a>`).join('')}</div>`;
 }
 export function menuYenile() { menuCiz(durum.aktifMenu); }
@@ -97,7 +98,11 @@ async function yukle() {
     return yukle();
   }
   if (eslesen.sayfa === 'giris' && durum.ben) {
-    history.replaceState({}, '', '/');
+    history.replaceState({}, '', '/naberapp');
+    return yukle();
+  }
+  if (eslesen.sayfa === 'yonlendir') {
+    history.replaceState({}, '', eslesen.ek.hedef);
     return yukle();
   }
   durum.aktifMenu = eslesen.menu;
@@ -128,6 +133,32 @@ document.addEventListener('click', (ev) => {
 });
 window.addEventListener('popstate', yukle);
 
+// Üst çubuktaki tema düğmesi ve ⋮ menüsü (her sayfada aynı)
+document.addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-tema-degistir]')) {
+    temaUygula(temaAl() === 'koyu' ? 'acik' : 'koyu');
+    return;
+  }
+  const m = ev.target.closest('[data-genel-menu]');
+  if (m) genelMenu(m);
+});
+
+export function genelMenu(capa, ek = []) {
+  const u = durum.ben;
+  if (!u) return;
+  const oz = durum.ozellikler || {};
+  acilirMenu(capa, [
+    ...ek,
+    { ad: 'Yeni grup', ikon: 'grup', href: '/naberapp/yeni-grup' },
+    { ad: 'Arkadaş ekle', ikon: 'kisiEkle', href: '/naberapp?sekme=arkadaslar' },
+    { ad: 'Yeni test oluştur', ikon: 'arti', href: '/test/yeni' },
+    oz.kumru ? { ad: 'Kumru v2 AI', ikon: 'kumru', href: '/kumru' } : null,
+    uygulamaIcindeMi() ? null : { ad: 'Android uygulaması', ikon: 'indir', href: oz.apk_url || '/indir/naberapp.apk', dis: true },
+    u.admin ? { ad: 'Admin paneli', ikon: 'kalkan', href: '/admin' } : null,
+    { ad: 'Ayarlar', ikon: 'ayarlar', href: '/ayarlar' },
+  ]);
+}
+
 // Giriş sonrası tek seferlik bilgilendirmeler
 export async function bilgilendirmeler() {
   const u = durum.ben;
@@ -140,19 +171,6 @@ export async function bilgilendirmeler() {
     await new Promise((coz) => m.el.addEventListener('close', coz));
     await api('/api/ben/uyari-okundu', { method: 'POST' }).catch(() => {});
     u.uyari = null;
-  }
-  if (!u.bilgi_goruldu) {
-    const m = modal(`
-      <div class="yigin premium-kart">
-        <div class="tac" style="background:var(--mor)">${ikon('kalkan', 32)}</div>
-        <h2>Hoş geldin ${e(u.ad)}!</h2>
-        <p style="margin:0">Bilmen gereken bir şey var:</p>
-        <div class="bilgi-kutu"><b>Bu uygulamanın yöneticisi tüm mesajları görebilir.</b><br>Kendine mesajlar ve notlar dahil. Bunu her zaman Ayarlar &gt; Gizlilik'te de görebilirsin.</div>
-        <button class="btn tam" data-kapat>Anladım</button>
-      </div>`, { kapatilabilir: false });
-    await new Promise((coz) => m.el.addEventListener('close', coz));
-    await api('/api/ben/bilgi-goruldu', { method: 'POST' }).catch(() => {});
-    u.bilgi_goruldu = true;
   }
 }
 

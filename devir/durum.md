@@ -1,4 +1,4 @@
-# Durum (devir anı: 2026-12-11, son kod commit'i 531ca3f)
+# Durum (son güncelleme: 2026-12-12)
 
 ## Bitenler
 
@@ -8,6 +8,7 @@
 | v2: NaberApp (listesi `../README.md`'de) | ✓ | ✓ | 11efc2f, 2b8ab84, 92740c2 |
 | v2.5 **sunucu**: ilet, yıldız, okuyanlar, zamanlanmış mesaj, yazıyor, @kumru, özet, konum, durum, profil fotoğrafı/hakkımda, grup açıklaması, davet linki, medya galerisi, gizli oy, sabitle/arşivle | ✓ | ✓ | 5e138ce, 531ca3f |
 | 001 (`iletisim/001`): sesli mesaj, yazıya çevirme, Kumru sesli sohbet, uzun basma/sağ tık menüsü, Seç, sohbet listesi menüsü, plan bazlı günlük haklar | ✓ | ✓ | 5e138ce, 531ca3f |
+| Arayüz yenileme (Enes'in isteği, `iletisim/004`): WhatsApp görünümü, açılış Sohbetler, üst çubukta tema + ⋮ menüsü, girişteki bilgilendirme penceresi kaldırıldı, Testler sekmesi, test editörü ‹ › ile tek tek, resimli şık (yazısız olabilir), kategorili hazır sorular (migration 006/0006), Kumru modelleri güncellendi | ✓ | migration yazıldı, **8788'de denenmedi** | bu commit |
 
 - Bütün testler iki versiyonda da geçti (bkz. [`calistirma-test.md`](calistirma-test.md)).
 - `iletisim/002-code-rapor.md` 001'in raporu.
@@ -67,7 +68,7 @@ Tam tanım: [`ilk-istek.md`](ilk-istek.md), "WhatsApp Çıkartma Yapıcı" ve "A
   - `.wastickers` zip: çıkartmalar, tepsi ikonu, `author.txt`, `title.txt`. Zip'i küçük bir istemci kodu yazar; kütüphane gerekmez, STORE yöntemi yeter.
   - Tek tek WebP indirme ve `navigator.share()`.
 - **Sunucu:**
-  - Yeni `sticker_packs` tablosu (iki migration: vps 006, ucretsiz 0006).
+  - Yeni `sticker_packs` tablosu (iki migration: vps 007, ucretsiz 0007; 006 hazır sorulara gitti).
   - Dosyalar `files` tablosuna `tip=cikartma` ile yazılır; bu tip zaten tanımlı ve ömürsüz.
   - Sınırlar: hesap başına 20 MB, en fazla 5 yayınlanmış paket.
   - Cihazlar arası senkron: paketler hesaba bağlı.
@@ -97,6 +98,11 @@ Tam tanım: [`ilk-istek.md`](ilk-istek.md), "WhatsApp Çıkartma Yapıcı" ve "A
 - İstek başlığı `x-naber-uygulama: android`. Sunucu tek gösterimlik foto/videoyu sadece bu başlıkla açıyor (`/api/mesajlar/:id/ac`); sesli tek dinlemelik her yerde açılır. Başlığı WebView eklemeli.
 - `RECORD_AUDIO` izni.
 - **APK:** GitHub Actions ile derlenir. İndirme adresi `APK_URL` (varsayılan `/indir/naberapp.apk`).
+- **Kendini güncelleme (Enes istedi, 2026-12-12: "sürekli apk veremem"):**
+  - Arayüz sunucudan gelir; web tarafındaki her değişiklik APK'sız telefona ulaşır. Yeni APK sadece yerel kod (Capacitor eklentisi, izin, FLAG_SECURE vb.) değişince gerekir.
+  - Uygulama açılışta sunucudan son sürümü sorar (ör. `GET /api/uygulama/surum` → `{surum_kodu, surum, apk_url, zorunlu}`). Yüklü `versionCode` küçükse "Güncelle" penceresi çıkar.
+  - "Güncelle": APK uygulama içinde indirilir, Android kurulum ekranı açılır (`REQUEST_INSTALL_PACKAGES`, FileProvider). Android, kurulum onayını kullanıcıya sordurur; bu atlanamaz.
+  - Sürüm bilgisi GitHub Actions derlemesinden gelir; APK imzası her sürümde aynı anahtar olmalı (yoksa üstüne kurulmaz). İmza anahtarı repo sırrı olur, koda yazılmaz.
 - `.gitignore`'da android derleme klasörleri zaten var.
 
 ## Riskler ve denenmemiş şeyler
@@ -104,7 +110,7 @@ Tam tanım: [`ilk-istek.md`](ilk-istek.md), "WhatsApp Çıkartma Yapıcı" ve "A
 - **Gerçek cihaz testi yok.** Riskli noktalar:
   - Android Chrome, iPhone Safari, Firefox ve APK WebView'da mikrofon, MediaRecorder biçimi ve uzun basma.
   - iPhone'da kayıt `audio/mp4` olur; sunucu kabul ediyor ama gerçek cihazda denenmedi.
-- **Gerçek Groq ve Gemini ile denenmedi.**
+- **Gerçek Groq ve Gemini ile kısmen denendi (2026-12-12).** Eski modeller kapanmış: `llama-3.3-70b-versatile` ve `gemini-2.5-flash` 404 veriyordu. Varsayılanlar `openai/gpt-oss-120b` (Groq) ve `gemini-flash-latest` oldu. Kumru sohbet ve soru önerme gerçek anahtarla çalıştı. Ses (Whisper/Gemini ses) gerçek anahtarla denenmedi.
   - Gemini'nin `audio/webm` kabul edip etmediği belirsiz; Whisper webm'i kabul eder.
   - Whisper ücretsiz kota sabitleri (`ses.js` → `WHISPER_GUNLUK`) Groq'un o anki sınırlarına göre kontrol edilmeli.
 - **D1 kotası.** Yoklama ucuz tasarlandı ama ~30 kişilik grup dışında ölçülmedi. Admin İstatistik kota kullanımını gösteriyor.

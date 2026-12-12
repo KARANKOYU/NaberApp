@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import {
-  e, ikon, toast, modal, onay, kapakHtml, kalanGun, iyelik, belirtme, paylas, kopyala, yukleniyorHtml, uzunBas,
+  e, ikon, toast, modal, onay, kapakHtml, kalanGun, iyelik, belirtme, paylas, kopyala, yukleniyorHtml, uzunBas, ustBar,
 } from '../ui.js';
 import { durum } from '../durum.js';
 import { git } from '../app.js';
@@ -9,6 +9,8 @@ import { kumruBaslik, KUMRU_UYARI } from './kumru.js';
 import { konus, sustur, konusuyorMu, konusmaVar } from '../konusma.js';
 
 const HARF = 'ABCD';
+// Sadece resimli şıkların yazısı boş olabilir
+const sikAd = (q, j) => (q.siklar[j] ? q.siklar[j] : `${HARF[j]} şıkkı (resim)`);
 const COZULENLER = 'cozulenler';
 
 function cozulenler() {
@@ -20,11 +22,7 @@ function cozulenKaydet(id, kayit) {
   localStorage.setItem(COZULENLER, JSON.stringify(c));
 }
 
-const ustCubuk = (baslik) => `
-  <div class="ust-cubuk">
-    ${durum.ben ? `<a class="geri" href="/" aria-label="Geri">${ikon('geri', 24)}</a>` : ''}
-    <h1 class="tasma">${e(baslik)}</h1>
-  </div>`;
+const ustCubuk = (baslik, sag = '') => ustBar({ baslik, geri: durum.ben ? '/testler' : null, menu: false, sag });
 
 export default async function testSayfasi(el, { param, sorgu }) {
   const id = param[0];
@@ -37,7 +35,7 @@ export default async function testSayfasi(el, { param, sorgu }) {
       <div class="sayfa dar">
         <div class="bos-durum"><div class="ikon-buyuk">${ikon('testler', 36)}</div>
           <b style="color:var(--yazi);font-size:18px">${e(err.message)}</b>
-          ${durum.ben ? '<a class="btn" href="/">Ana sayfa</a>' : '<a class="btn" href="/giris">Giriş yap</a>'}
+          ${durum.ben ? '<a class="btn" href="/testler">Testlere dön</a>' : '<a class="btn" href="/giris">Giriş yap</a>'}
         </div>
       </div>`;
     return;
@@ -78,8 +76,8 @@ function cozmeGiris(el, veri, testAdi) {
     ${ustCubuk(testAdi)}
     ${kapakHtml(t, { sinif: 'buyuk' })}
     <div class="yigin kucuk">
-      <h2 style="margin:0;font-size:26px">${e(t.baslik)}</h2>
-      <p class="soluk" style="margin:0">${veri.sorular.length} soru · ${e(t.sahip.ad)} hakkında ne kadar bilgilisin?</p>
+      <h2 class="soru-metni" style="margin:0">${e(t.baslik)}</h2>
+      <p class="soluk" style="margin:0">${veri.sorular.length} soru. ${e(t.sahip.ad)} hakkında ne kadar bilgilisin? Her soruda bir şık seç; son soruda sonucunu görürsün.</p>
     </div>
     <form class="yigin" id="form">
       ${u ? `
@@ -138,25 +136,30 @@ function sorular(el, veri, isim) {
   function ciz() {
     const s = veri.sorular[i];
     const secili = cevaplar[s.id];
+    const resimli = s.sik_gorseller?.some(Boolean);
     el.innerHTML = `
     <div class="sayfa dar">
       <div class="ust-cubuk">
         <button class="geri" id="geri" aria-label="Önceki soru" ${i === 0 ? 'style="visibility:hidden"' : ''}>${ikon('geri', 24)}</button>
-        <div class="esnek yigin kucuk">
-          <span class="soluk kucuk-yazi">${i + 1} / ${n}${s.tip === 'anket' ? ' · <span class="etiket-mor">ANKET</span>' : ''}</span>
+        <div class="esnek yigin kucuk" style="padding-right:12px">
+          <span class="kucuk-yazi"><b>Soru ${i + 1}</b><span class="soluk"> / ${n}</span>${s.tip === 'anket' ? ' · <span class="etiket-mor">Anket, puanlanmaz</span>' : ''}</span>
           <div class="ilerleme" role="progressbar" aria-valuenow="${i + 1}" aria-valuemax="${n}"><div style="width:${((i + 1) / n) * 100}%"></div></div>
         </div>
       </div>
-      <h2 style="margin:8px 0 0;font-size:24px;line-height:1.25">${e(s.soru)}</h2>
+      <h2 class="soru-metni">${e(s.soru)}</h2>
       ${s.gorsel_id ? `<img class="soru-gorsel" src="/api/dosya/${e(s.gorsel_id)}" alt="">` : ''}
-      <div class="yigin" role="radiogroup">
-        ${s.siklar.map((sik, j) => `
+      <div class="${resimli ? 'secenek-izgara' : 'yigin'}" role="radiogroup" aria-label="Şıklar">
+        ${s.siklar.map((sik, j) => (resimli ? `
+          <button class="secenek resimli ${secili === j ? 'secili' : ''}" data-j="${j}" role="radio" aria-checked="${secili === j}">
+            ${s.sik_gorseller?.[j] ? `<img src="/api/dosya/${e(s.sik_gorseller[j])}" alt="${e(sik || `${HARF[j]} şıkkı`)}">` : ''}
+            <span class="satir"><span class="harf">${HARF[j]}</span><span class="esnek">${e(sik)}</span></span>
+          </button>` : `
           <button class="secenek ${secili === j ? 'secili' : ''}" data-j="${j}" role="radio" aria-checked="${secili === j}">
             <span class="harf">${HARF[j]}</span>
-            ${s.sik_gorseller?.[j] ? `<img src="/api/dosya/${e(s.sik_gorseller[j])}" alt="">` : ''}
             <span class="esnek">${e(sik)}</span>
-          </button>`).join('')}
+          </button>`)).join('')}
       </div>
+      ${i < n - 1 && secili !== undefined ? `<button class="btn tam ikincil" id="ileri">Sonraki soru ${ikon('ok', 18)}</button>` : ''}
       ${i === n - 1 ? `<button class="btn tam buyuk" id="bitir" ${secili === undefined ? 'disabled' : ''}>Bitir ve sonucu gör</button>` : ''}
       <div id="hata" class="hata-kutu gizli" role="alert"></div>
     </div>`;
@@ -173,6 +176,7 @@ function sorular(el, veri, isim) {
       };
     });
     el.querySelector('#bitir')?.addEventListener('click', bitir);
+    el.querySelector('#ileri')?.addEventListener('click', () => { i++; ciz(); });
   }
 
   async function bitir() {
@@ -213,7 +217,7 @@ async function sonucGoster(el, veri, denemeId, anahtar, tekrar) {
   <div class="sayfa dar">
     ${ustCubuk(`${iyelik(t.sahip.ad)} testi`)}
     <section class="kart yigin" style="align-items:center;gap:12px;padding:24px 20px">
-      <div class="puan-halka">${d.toplam ? `${d.puan}/${d.toplam}` : ikon('tik', 48, 3)}</div>
+      <div class="puan-halka" style="--yuzde:${yuzde ?? 100}"><span>${d.toplam ? `${d.puan}/${d.toplam}` : ikon('tik', 48, 3)}</span></div>
       <p style="margin:0;font-size:17px;font-weight:600;text-align:center">${yuzde !== null ? `${e(belirtme(t.sahip.ad))} %${yuzde} tanıyorsun` : 'Anketi doldurdun, teşekkürler!'}</p>
       <p class="soluk kucuk-yazi orta" style="margin:0">${tekrar ? 'Bu testi bu cihazdan zaten çözdün, sonucun burada.' : `${s.katilimci} kişi arasında ${s.sira}. sıradasın.`}</p>
       <button class="btn tam" id="paylas">${ikon('paylas', 20, 2.2)} Sonucu paylaş</button>
@@ -227,8 +231,8 @@ async function sonucGoster(el, veri, denemeId, anahtar, tekrar) {
       <p class="kumru-uyari">${KUMRU_UYARI}</p>
     </section>` : ''}
 
-    <section class="yigin kucuk">
-      <h2 style="margin:0;font-size:17px">Skor tablosu</h2>
+    <section class="kart yigin kucuk">
+      <h2 class="alt-baslik">Skor tablosu</h2>
       <div id="skorlar">${yukleniyorHtml()}</div>
       <p class="soluk kucuk-yazi" style="margin:0">Cevapları tek tek sadece testi oluşturan görebilir.</p>
     </section>
@@ -298,7 +302,7 @@ function anketlerHtml(sorular, dagilimHaritasi) {
       ${q.siklar.map((sik, j) => {
     const n = dg[j] || 0;
     return `<div class="yigin" style="gap:4px">
-          <div class="satir arali kucuk-yazi"><span>${e(sik)}${q.secilen === j ? ' <b>(sen)</b>' : ''}</span><span>${n} kişi</span></div>
+          <div class="satir arali kucuk-yazi"><span>${e(sik || sikAd(q, j))}${q.secilen === j ? ' <b>(sen)</b>' : ''}</span><span>${n} kişi</span></div>
           <div class="cubuk"><div style="width:${Math.round((n / toplam) * 100)}%"></div></div>
         </div>`;
   }).join('')}
@@ -314,7 +318,7 @@ export function cevaplarHtml(sorular) {
       <span class="isaret ${dogru ? 'dogru-isaret' : 'yanlis-isaret'}">${dogru ? '✓' : '✗'}</span>
       <div class="yigin" style="gap:2px">
         <b>${i + 1}. ${e(q.soru)}</b>
-        <span class="soluk">Cevap: ${q.secilen === null ? '—' : e(q.siklar[q.secilen])}${dogru ? '' : ` · Doğrusu: <b style="color:var(--vurgu-metin)">${e(q.siklar[q.dogru_index])}</b>`}</span>
+        <span class="soluk">Cevap: ${q.secilen === null ? '—' : e(sikAd(q, q.secilen))}${dogru ? '' : ` · Doğrusu: <b style="color:var(--vurgu-metin)">${e(sikAd(q, q.dogru_index))}</b>`}</span>
       </div>
     </div>`;
   }).join('') || '<p class="soluk" style="margin:0">Bu testte puanlanan soru yok.</p>';
@@ -325,14 +329,14 @@ async function skorTablosu(kutu, testId, { benimDeneme, sahip }) {
   let r;
   try {
     r = await api(`/api/testler/${testId}/skorlar`);
-    const oz = document.getElementById('ozet');
-    if (oz && sahip) oz.textContent = `${oz.textContent.split(' · ')[0]} · ${r.skorlar.length} kişi çözdü`;
+    const oz = document.getElementById('cozen-sayi');
+    if (oz && sahip) oz.textContent = r.skorlar.length;
   } catch (err) {
     kutu.innerHTML = `<div class="hata-kutu">${e(err.message)}</div>`;
     return;
   }
   if (!r.skorlar.length) {
-    kutu.innerHTML = '<p class="soluk" style="margin:0">Henüz kimse çözmedi. Linki paylaş!</p>';
+    kutu.innerHTML = '<p class="soluk" style="margin:0">Henüz kimse çözmedi. Yukarıdaki "Paylaş" ile linki arkadaşlarına gönder.</p>';
     return;
   }
   const yetkili = r.yetkili;
@@ -412,7 +416,7 @@ async function cevapModal(testId, denemeId) {
         ${cevaplarHtml(s.sorular)}
         ${s.sorular.filter((q) => q.tip === 'anket').map((q) => `
           <div class="cevap-satir"><span class="isaret" style="background:var(--mor)">?</span>
-            <div class="yigin" style="gap:2px"><b>${e(q.soru)}</b><span class="soluk">Seçimi: ${q.secilen === null ? '—' : e(q.siklar[q.secilen])}</span></div>
+            <div class="yigin" style="gap:2px"><b>${e(q.soru)}</b><span class="soluk">Seçimi: ${q.secilen === null ? '—' : e(sikAd(q, q.secilen))}</span></div>
           </div>`).join('')}
         <button class="btn tam ikincil" data-kapat>Kapat</button>
       </div>`;
@@ -451,16 +455,20 @@ async function sahipGorunumu(el, veri, yeni) {
   const gun = kalanGun(t.expires_at);
   el.innerHTML = `
   <div class="sayfa dar">
-    ${ustCubuk(t.baslik)}
-    ${yeni ? `<div class="bilgi-kutu"><b>Testin hazır!</b> Linki arkadaşlarına gönder, skor tablosu dolsun.</div>` : ''}
-    ${kapakHtml(t, { sinif: 'buyuk', etiket: `<span class="etiket ${gun <= 3 ? 'az' : ''}">${gun} gün kaldı</span>` })}
-    <p class="soluk" style="margin:0" id="ozet">${veri.sorular.length} soru</p>
-    <div class="yigin">
-      <button class="btn tam" id="paylas">${ikon('paylas', 20, 2.2)} Testi paylaş</button>
-      <button class="btn tam ikincil" id="kopyala">${ikon('kopyala', 20)} Linki kopyala</button>
+    ${ustCubuk(t.baslik, `<button class="ust-btn" id="ust-paylas" aria-label="Testi paylaş">${ikon('paylas', 22)}</button>`)}
+    ${yeni ? `<div class="bilgi-kutu"><b>Testin hazır!</b> Aşağıdaki "Paylaş" ile linki arkadaşlarına gönder. Çözenler skor tablosunda görünür.</div>` : ''}
+    ${kapakHtml(t, { sinif: 'orta-kapak' })}
+    <div class="test-istatistik">
+      <div><b>${veri.sorular.length}</b><span>soru</span></div>
+      <div><b id="cozen-sayi">…</b><span>kişi çözdü</span></div>
+      <div><b style="${gun <= 3 ? 'color:var(--kirmizi)' : ''}">${gun}</b><span>gün kaldı</span></div>
     </div>
-    <section class="yigin kucuk">
-      <div class="satir arali"><h2 style="margin:0;font-size:17px">Skor tablosu</h2><span class="soluk kucuk-yazi">İsme bas, cevapları gör</span></div>
+    <div class="satir">
+      <button class="btn esnek" id="paylas">${ikon('paylas', 20, 2.2)} Paylaş</button>
+      <button class="btn esnek ikincil" id="kopyala">${ikon('kopyala', 20)} Linki kopyala</button>
+    </div>
+    <section class="kart yigin kucuk">
+      <div class="satir arali"><h2 class="alt-baslik">Skor tablosu</h2><span class="soluk kucuk-yazi">İsme dokun: cevapları gör</span></div>
       <div id="skorlar">${yukleniyorHtml()}</div>
     </section>
     ${anketlerHtml(veri.sorular, veri.dagilim)}
@@ -469,7 +477,7 @@ async function sahipGorunumu(el, veri, yeni) {
       <div class="yigin" style="margin-top:12px">${veri.sorular.map((q, i) => `
         <div class="yigin" style="gap:4px">
           <b>${i + 1}. ${e(q.soru)} ${q.tip === 'anket' ? '<span class="etiket-mor">ANKET</span>' : ''}</b>
-          <span class="soluk kucuk-yazi">${q.siklar.map((s, j) => (j === q.dogru_index ? `<b style="color:var(--vurgu-metin)">✓ ${e(s)}</b>` : e(s))).join(' · ')}</span>
+          <span class="soluk kucuk-yazi">${q.siklar.map((x, j) => (j === q.dogru_index ? `<b style="color:var(--vurgu-metin)">✓ ${e(sikAd(q, j))}</b>` : e(sikAd(q, j)))).join(' · ')}</span>
         </div>`).join('')}</div>
     </details>
     <button class="btn tehlike tam" id="sil">${ikon('cop', 20)} Testi sil</button>
@@ -479,13 +487,14 @@ async function sahipGorunumu(el, veri, yeni) {
     metin: `${t.baslik} Beni ne kadar tanıyorsun? Çöz bakalım:`,
     url: link,
   });
+  el.querySelector('#ust-paylas').onclick = () => el.querySelector('#paylas').click();
   el.querySelector('#kopyala').onclick = () => kopyala(link, 'Link kopyalandı');
   el.querySelector('#sil').onclick = async () => {
     if (!(await onay('Test ve tüm sonuçları silinsin mi?', { evet: 'Sil', tehlike: true }))) return;
     try {
       await api(`/api/testler/${t.id}`, { method: 'DELETE' });
       toast('Test silindi');
-      git('/', { degistir: true });
+      git('/testler', { degistir: true });
     } catch (err) { toast(err.message); }
   };
   skorTablosu(el.querySelector('#skorlar'), t.id, { sahip: true });

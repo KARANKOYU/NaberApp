@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { durum } from '../durum.js';
 import {
   e, ikon, avatar, toast, modal, onay, premiumKart, saat, boyutYaz, resimSikistir, dosyaSec, kopyala,
-  uygulamaIcindeMi, isimEtiketi, uzunBas, hakKart,
+  uygulamaIcindeMi, isimEtiketi, uzunBas, hakKart, acilirMenu, renkSec, temaAl, temaUygula,
 } from '../ui.js';
 import { TEPKILER, SINIRLAR } from '../planlar.js';
 import {
@@ -47,6 +47,7 @@ export default async function (el, { param }) {
         <a class="geri" href="/naberapp" aria-label="Geri">${ikon('geri', 24)}</a>
         <a class="sohbet-kimlik" href="/naberapp/s/${encodeURIComponent(chatId)}/bilgi" data-kimlik></a>
         <span data-ust-sag></span>
+        <button class="ust-btn" data-sohbet-menu aria-label="Sohbet menüsü">${ikon('menu', 22)}</button>
         <div class="secim-cubuk" data-secim-cubuk>
           <button class="ikon-btn" data-secim-kapat aria-label="Seçimi kapat">${ikon('kapat', 22)}</button>
           <b class="esnek" data-secim-sayi>0 seçildi</b>
@@ -93,7 +94,7 @@ export default async function (el, { param }) {
       <span class="metinler"><b class="tasma">${e(ad)}</b>
       <span class="tasma">${sureli ? `${ikon('saat', 13)} ${sureli === 86400 ? '24 saat' : '7 gün'} · ` : ''}${e(alt)}</span></span>`;
     el.querySelector('[data-ust-sag]').innerHTML = s.tip === 'kendime'
-      ? `<a class="btn kucuk ikincil" href="/naberapp/notlar">${ikon('liste', 18)} Notlarım</a>` : '';
+      ? `<a class="ust-btn" href="/naberapp/notlar" aria-label="Notlarım" title="Notlarım">${ikon('liste', 22)}</a>` : '';
     sabitCiz();
   }
 
@@ -168,7 +169,7 @@ export default async function (el, { param }) {
   }
 
   function icerikHtml(m) {
-    if (m.silindi) return `<span class="silindi">${ikon('kapat', 14)} Bu mesaj silindi</span>`;
+    if (m.silindi) return `<span class="mesaj-metin silindi">${ikon('kapat', 14)} Bu mesaj silindi</span>`;
     const yazi = m.metin ? `<div class="mesaj-metin">${metinHtml(m.metin, { kullanicilar: s.tip === 'birebir' ? new Set() : kullaniciAdlari(), benKadi: ben.kullanici_adi })}</div>` : '';
     switch (m.tip) {
       case 'metin': return yazi;
@@ -181,7 +182,7 @@ export default async function (el, { param }) {
         if (d.mime?.startsWith('image/')) return `<div class="medya-kutu" data-medya="${e(d.id || '')}" data-tur="gorsel"><div class="medya-yer">${ikon('resim', 28)}</div></div>${yazi}`;
         if (d.mime?.startsWith('video/')) return `<div class="medya-kutu" data-medya="${e(d.id || '')}" data-tur="video"><div class="medya-yer">${ikon('resim', 28)}</div></div>${yazi}`;
         return `<button class="dosya-kart" data-indir="${e(d.id || '')}" data-ad="${e(d.ad || 'dosya')}">
-          <span class="dosya-ikon">${ikon('indir', 22)}</span>
+          <span class="dosya-ikon">${ikon('dosya', 22)}</span>
           <span class="metinler"><b class="tasma">${e(d.ad || 'Dosya')}</b><span>${boyutYaz(d.boyut)}</span></span></button>${yazi}`;
       }
       case 'tek': {
@@ -243,12 +244,12 @@ export default async function (el, { param }) {
       : '';
     const kalan = m.bitis && m.tip !== 'anket' ? `<span title="Kaybolan mesaj">${ikon('saat', 11)}</span>` : '';
     const alt = `<span class="mesaj-alt">${kalan}${m.duzenlendi && !m.silindi ? 'düzenlendi · ' : ''}${saat(m.olusturma)}${benim ? tikHtml(m) : ''}</span>`;
-    const stil = kisi?.plan === 'kral' && kisi.isim_rengi ? ` style="color:${e(kisi.isim_rengi)}"` : '';
+    const stil = ` style="color:${e(kisi?.plan === 'kral' && kisi.isim_rengi ? kisi.isim_rengi : renkSec(kisi?.kullanici_adi || kisi?.ad || ''))}"`;
+    const metinli = (m.tip === 'metin' && m.metin) || m.silindi;
     return `<div class="mesaj ${benim ? 'giden' : 'gelen'} ${ilk ? 'ilk' : ''} ${balonsuz ? 'balonsuz' : ''}" data-k="${m.id}" data-id="${m.id}">
       ${!benim && grupMu ? `<span class="mesaj-avatar">${ilk ? avatar(kisi || { ad: '?' }) : ''}</span>` : ''}
       <div class="mesaj-govde">
-        ${!benim && grupMu && ilk ? `<span class="gonderen"${stil}>${e(kisi ? kisi.ad : 'Silinmiş hesap')}</span>` : ''}
-        <div class="balon2 ${m.silindi ? 'silik' : ''} ${m.tip === 'anket' && m.anket ? 'genis' : ''}">${yanitHtml}${icerikHtml(m)}${alt}</div>
+        <div class="balon2 ${m.silindi ? 'silik' : ''} ${m.tip === 'anket' && m.anket ? 'genis' : ''} ${metinli ? 'metinli' : ''} ${metinli && m.duzenlendi && !m.silindi ? 'duzenli' : ''}">${!benim && grupMu && ilk && !balonsuz ? `<span class="gonderen"${stil}>${e(kisi ? kisi.ad : 'Silinmiş hesap')}</span>` : ''}${yanitHtml}${icerikHtml(m)}${alt}</div>
         ${tepkiHtml}
         ${m.durum === 'hata' ? `<span class="gonderim-hata">${e(m.hata || 'Gönderilemedi')} · <button data-tekrar>Tekrar dene</button> · <button data-vazgec>Sil</button></span>` : ''}
       </div>
@@ -360,15 +361,13 @@ export default async function (el, { param }) {
     if (yazmaEl.querySelector('textarea')) { ekCubukCiz(); return; }
     yazmaEl.innerHTML = `
       <div class="ek-cubuk" data-ek-cubuk></div>
-      <div class="hizli-cipler">
-        <button class="hizli-cip" data-cip="foto">${ikon('resim', 18)} Fotoğraf</button>
-        ${durum.ozellikler?.gif ? `<button class="hizli-cip" data-cip="gif"><b class="gif-yazi">GIF</b></button>` : ''}
-        <button class="hizli-cip" data-cip="anket">${ikon('grafik', 18)} Anket</button>
-        <button class="hizli-cip" data-cip="dosya">${ikon('indir', 18)} Dosya${p.dosya ? '' : ' <span class="rozet premium">PREMIUM</span>'}</button>
-      </div>
       <div class="bahis-oneri gizli" data-bahis></div>
       <form class="yazma-satir" data-form>
-        <textarea class="yazma-girdi" rows="1" maxlength="${SINIRLAR.mesaj}" placeholder="Mesaj yaz…" aria-label="Mesaj" data-girdi enterkeyhint="${dokunmatik ? 'enter' : 'send'}"></textarea>
+        <div class="yazma-kutu">
+          <textarea class="yazma-girdi" rows="1" maxlength="${SINIRLAR.mesaj}" placeholder="Mesaj" aria-label="Mesaj" data-girdi enterkeyhint="${dokunmatik ? 'enter' : 'send'}"></textarea>
+          <button class="yazma-ikon" type="button" data-ekler aria-label="Ekle: fotoğraf, dosya, anket${durum.ozellikler?.gif ? ', GIF' : ''}" title="Ekle">${ikon('atac', 22)}</button>
+          <button class="yazma-ikon" type="button" data-cip="kamera" aria-label="Fotoğraf çek" title="Kamera">${ikon('kamera', 22)}</button>
+        </div>
         <button class="gonder-btn" type="submit" aria-label="Gönder" data-gonder>${ikon('gonder', 22)}</button>
         ${kayitVar ? `<button class="gonder-btn mikrofon-btn" type="button" aria-label="Sesli mesaj: basılı tut, konuş, bırak" data-mikrofon>${ikon('mikrofon', 24)}</button>` : ''}
         <div class="kayit-katman gizli" data-kayit aria-live="polite"></div>
@@ -424,6 +423,39 @@ export default async function (el, { param }) {
     if (!f) return;
     const ta = f.querySelector('[data-girdi]');
     f.classList.toggle('bos', kayitVar && !ta.value.trim() && !duzenlenen);
+  }
+
+  // ------------------------------------------------------------ ataç menüsü (WhatsApp'taki gibi renkli daireler)
+  function ekMenusu() {
+    const p = durum.limitler || {};
+    const ogeler = [
+      ['foto', 'resim', 'Galeri', '#7f66ff'],
+      ['kamera', 'kamera', 'Kamera', '#ff2e74'],
+      ['dosya', 'dosya', `Belge${p.dosya ? '' : ' 🔒'}`, '#5157ae'],
+      ['anket', 'grafik', 'Anket', '#02a698'],
+      durum.ozellikler?.gif ? ['gif', null, 'GIF', '#ffbc38'] : null,
+    ].filter(Boolean);
+    const m = modal(`<div class="ek-izgara">${ogeler.map(([k, ik, ad, renk]) => `
+      <button class="ek-oge" data-cip="${k}" data-kapat><span class="daire" style="background:${renk}">${ik ? ikon(ik, 26) : '<b class="gif-yazi" style="color:#fff">GIF</b>'}</span>${ad}</button>`).join('')}</div>`);
+    m.el.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-cip]');
+      if (!b) return;
+      const k = b.dataset.cip;
+      if (k === 'foto') { const f = await dosyaSec('image/*'); if (f) gorselGonder(f); }
+      if (k === 'kamera') { const f = await dosyaSec('image/*', 'environment'); if (f) gorselGonder(f); }
+      if (k === 'gif') gifSecici();
+      if (k === 'anket') anketOlustur();
+      if (k === 'dosya') dosyaGonder();
+    });
+  }
+
+  function sohbetMenusu(capa) {
+    acilirMenu(capa, [
+      { ad: s.tip === 'birebir' ? 'Kişiyi görüntüle' : s.tip === 'kendime' ? 'Bilgi' : 'Grup bilgisi', ikon: 'bilgi', href: `/naberapp/s/${encodeURIComponent(chatId)}/bilgi` },
+      s.tip === 'kendime' ? { ad: 'Notlarım', ikon: 'liste', href: '/naberapp/notlar' } : null,
+      { ad: 'Mesaj seç', ikon: 'sec', fn: () => { const son = [...mesajlar].reverse().find((x) => x.tip !== 'sistem' && x.id > 0); if (son) secimAc(son); else toast('Seçilecek mesaj yok'); } },
+      { ad: temaAl() === 'koyu' ? 'Açık tema' : 'Karanlık tema', ikon: temaAl() === 'koyu' ? 'gunes' : 'ay', fn: () => temaUygula(temaAl() === 'koyu' ? 'acik' : 'koyu') },
+    ]);
   }
 
   // ------------------------------------------------------------ ses kaydı (basılı tut: kaydet, bırak: gönder, sola kaydır: iptal, yukarı: tek dinlemelik)
@@ -1170,10 +1202,13 @@ export default async function (el, { param }) {
       yazmaEl.querySelector('[data-bahis]').classList.add('gizli');
       return;
     }
+    if (t.closest('[data-ekler]')) return ekMenusu();
+    if (t.closest('[data-sohbet-menu]')) return sohbetMenusu(t.closest('[data-sohbet-menu]'));
     const cip = t.closest('[data-cip]');
     if (cip) {
       const k = cip.dataset.cip;
       if (k === 'foto') { const f = await dosyaSec('image/*'); if (f) gorselGonder(f); }
+      if (k === 'kamera') { const f = await dosyaSec('image/*', 'environment'); if (f) gorselGonder(f); }
       if (k === 'gif') gifSecici();
       if (k === 'anket') anketOlustur();
       if (k === 'dosya') dosyaGonder();

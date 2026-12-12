@@ -9,7 +9,6 @@ export default async function giris(el) {
       <div class="yigin kucuk">
         <img src="/img/ikon.svg" alt="" width="64" height="64" style="border-radius:18px">
         <h1 style="margin:8px 0 0;font-size:32px">Beni Ne Kadar Tanıyorsun?</h1>
-        <p class="soluk" style="margin:0">Testler, NaberApp ve çıkartmalar. Hesabını yöneticiden al.</p>
       </div>
       <form class="yigin" id="form" novalidate>
         <label class="alan"><span>Kullanıcı adı</span>
@@ -21,7 +20,6 @@ export default async function giris(el) {
         <div id="hata" class="hata-kutu gizli" role="alert"></div>
         <button class="btn tam buyuk" type="submit">Giriş yap ${ikon('ok', 20)}</button>
       </form>
-      <p class="soluk kucuk-yazi orta" style="margin:0">Kayıt yok. Hesap bilgilerini sadece yönetici verir.</p>
     </div>
   </div>`;
   const form = el.querySelector('#form');

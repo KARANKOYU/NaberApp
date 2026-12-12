@@ -1,6 +1,7 @@
+// Test oluşturma: sorular ‹ › ile tek tek düzenlenir; altta soru numaraları (eksik olan işaretli).
 import { api } from '../api.js';
 import {
-  e, ikon, toast, modal, premiumKart, kapakHtml, KAPAK_RENKLERI, resimSikistir, dosyaSec, onay,
+  e, ikon, toast, modal, premiumKart, kapakHtml, KAPAK_RENKLERI, resimSikistir, dosyaSec, onay, ustBar, rozet,
 } from '../ui.js';
 import { durum } from '../durum.js';
 import { git } from '../app.js';
@@ -9,6 +10,7 @@ import { kumruBaslik, KUMRU_UYARI } from './kumru.js';
 
 const TASLAK = 'test-taslak';
 const HARF = 'ABCD';
+const TIP_AD = { coktan: 'Çoktan seçmeli', dogruyanlis: 'Doğru / Yanlış', anket: 'Anket' };
 
 function yeniSoru(tip = 'coktan') {
   return {
@@ -35,6 +37,14 @@ function taslakYukle() {
   };
 }
 
+// Sorunun eksiği (yoksa boş): kaydetmeden önce ve numaralarda kırmızı nokta için
+function eksik(s) {
+  if (!s.soru.trim()) return 'Soru metni boş';
+  if (s.tip !== 'dogruyanlis' && s.siklar.some((x, j) => !x.trim() && !s.sik_gorseller?.[j])) return 'Boş şık var (yazı ya da resim koy)';
+  if (s.tip !== 'anket' && s.dogru_index === null) return 'Doğru cevabı işaretle';
+  return '';
+}
+
 export async function gorselYukle(tip, secenekler) {
   const dosya = await dosyaSec('image/*');
   if (!dosya) return null;
@@ -47,44 +57,48 @@ export async function gorselYukle(tip, secenekler) {
 export default async function testOlustur(el) {
   const lim = durum.limitler;
   const t = taslakYukle();
-  const kaydet = () => localStorage.setItem(TASLAK, JSON.stringify(t));
+  let aktif = Math.min(t.aktif || 0, t.sorular.length - 1);
+  const kaydet = () => { t.aktif = aktif; localStorage.setItem(TASLAK, JSON.stringify(t)); };
 
   el.innerHTML = `
   <div class="sayfa dar">
-    <div class="ust-cubuk">
-      <a class="geri" href="/" aria-label="Geri">${ikon('geri', 24)}</a>
-      <h1>Yeni test</h1>
-      <button class="btn kucuk hayalet" id="sifirla">Temizle</button>
-    </div>
+    ${ustBar({ baslik: 'Yeni test', geri: '/testler', menu: false, sag: '<button class="btn kucuk hayalet" id="sifirla">Temizle</button>' })}
     <label class="alan"><span>Test başlığı</span>
       <input class="girdi" id="baslik" maxlength="${SINIRLAR.baslik}" value="${e(t.baslik)}">
     </label>
-    <section class="yigin" id="kapak-bolum"></section>
-    <section id="sure-bolum"></section>
-    <div class="satir arali"><h2 style="margin:0;font-size:20px">Sorular</h2><span class="soluk" id="sayac"></span></div>
-    <div class="yigin buyuk" id="sorular"></div>
-    <div class="yigin">
-      <button class="btn tam ikincil" id="ekle">${ikon('arti', 20)} Soru ekle</button>
-      <button class="btn tam ikincil" id="hazir">${ikon('liste', 20)} Hazır sorulardan seç</button>
-      ${durum.ozellikler.kumru ? `<button class="btn tam mor" id="kumru">${ikon('kumru', 20)} Kumru ile soru öner</button>` : ''}
+    <details class="kart ince" id="ayarlar-kutu">
+      <summary class="kalin" style="cursor:pointer">Kapak ve süre</summary>
+      <div class="yigin" style="margin-top:12px">
+        <section class="yigin kucuk" id="kapak-bolum"></section>
+        <section id="sure-bolum"></section>
+      </div>
+    </details>
+    <div class="satir arali" style="margin-top:4px"><h2 class="alt-baslik">Sorular</h2><span class="soluk kucuk-yazi" id="sayac"></span></div>
+    <div class="soru-noktalar" id="noktalar" role="tablist" aria-label="Sorular"></div>
+    <div id="editor"></div>
+    <div class="satir sar" style="gap:8px">
+      <button class="btn kucuk ikincil" id="hazir">${ikon('liste', 18)} Hazır sorulardan ekle</button>
+      ${durum.ozellikler.kumru ? `<button class="btn kucuk ikincil" id="kumru" style="color:var(--mor)">${ikon('kumru', 18)} Kumru önersin</button>` : ''}
     </div>
     <div id="hata" class="hata-kutu gizli" role="alert"></div>
-    <button class="btn tam buyuk" id="kaydet">${ikon('tik', 22, 2.5)} Testi kaydet</button>
+    <div class="kaydet-cubuk"><button class="btn tam buyuk" id="kaydet">${ikon('tik', 22, 2.5)} Testi kaydet</button></div>
   </div>`;
 
   const $ = (s) => el.querySelector(s);
 
   // ---------- Kapak ----------
   function kapakCiz() {
-    const k = $('#kapak-bolum');
-    k.innerHTML = `
-      <span class="soluk kalin kucuk-yazi">Kapak</span>
-      ${kapakHtml({ kapak_id: t.kapak_id, renk: t.renk }, { sinif: 'buyuk' })}
-      ${t.kapak_id ? '' : `<div class="renk-sec" role="group" aria-label="Kapak rengi">${KAPAK_RENKLERI.map((r, i) => `
-        <button style="background:${r[0]}" aria-label="Renk ${i + 1}" aria-pressed="${t.renk === i}" data-renk="${i}"></button>`).join('')}</div>`}
-      <div class="satir">
-        <button class="btn orta-boy ikincil esnek" id="kapak-sec">${lim.kapak ? ikon('resim', 20) : ikon('kilit', 20)} ${t.kapak_id ? 'Fotoğrafı değiştir' : 'Kendi fotoğrafın'}</button>
-        ${t.kapak_id ? '<button class="btn orta-boy tehlike" id="kapak-kaldir">Kaldır</button>' : ''}
+    $('#kapak-bolum').innerHTML = `
+      <div class="satir" style="align-items:stretch">
+        <div style="width:96px;flex:none">${kapakHtml({ kapak_id: t.kapak_id, renk: t.renk }, { sinif: 'orta-kapak' })}</div>
+        <div class="yigin kucuk esnek">
+          ${t.kapak_id ? '' : `<div class="renk-sec" role="group" aria-label="Kapak rengi">${KAPAK_RENKLERI.map((r, i) => `
+            <button style="background:${r[0]}" aria-label="Renk ${i + 1}" aria-pressed="${t.renk === i}" data-renk="${i}"></button>`).join('')}</div>`}
+          <div class="satir" style="gap:6px">
+            <button class="btn kucuk ikincil" id="kapak-sec">${lim.kapak ? ikon('resim', 18) : ikon('kilit', 16)} ${t.kapak_id ? 'Değiştir' : 'Fotoğraf koy'}</button>
+            ${t.kapak_id ? '<button class="btn kucuk tehlike" id="kapak-kaldir">Kaldır</button>' : ''}
+          </div>
+        </div>
       </div>`;
   }
   $('#kapak-bolum').addEventListener('click', async (ev) => {
@@ -105,70 +119,91 @@ export default async function testOlustur(el) {
   if (lim.maxGun > 30) {
     const secenek = [7, 14, 30, 45, 60].filter((g) => g <= lim.maxGun);
     $('#sure-bolum').innerHTML = `
-      <label class="alan"><span>Test süresi <span class="rozet kral">KRAL</span></span>
+      <label class="alan"><span>Test süresi ${rozet('kral')}</span>
         <select class="secim" id="sure">${secenek.map((g) => `<option value="${g}" ${Number(t.sure_gun) === g ? 'selected' : ''}>${g} gün</option>`).join('')}</select>
       </label>`;
     $('#sure').onchange = (ev) => { t.sure_gun = Number(ev.target.value); kaydet(); };
   } else {
-    $('#sure-bolum').innerHTML = `<p class="soluk kucuk-yazi" style="margin:0">${ikon('saat', 16)} Test 30 gün açık kalır, sonra silinir.</p>`;
+    $('#sure-bolum').innerHTML = `<p class="soluk kucuk-yazi satir" style="margin:0;gap:6px">${ikon('saat', 16)} Test 30 gün açık kalır, sonra silinir.</p>`;
   }
 
   $('#baslik').oninput = (ev) => { t.baslik = ev.target.value; kaydet(); };
 
-  // ---------- Sorular ----------
-  function soruHtml(s, i) {
+  // ---------- Soru numaraları ----------
+  function noktalariCiz() {
+    $('#noktalar').innerHTML = t.sorular.map((s, i) => `
+      <button class="soru-nokta ${eksik(s) ? 'eksik' : ''}" role="tab" aria-current="${i === aktif}" aria-label="Soru ${i + 1}${eksik(s) ? ' (eksik)' : ''}" data-git="${i}">${i + 1}</button>`).join('')
+      + (t.sorular.length < lim.soru ? `<button class="soru-nokta ekle" data-yeni aria-label="Yeni soru ekle">${ikon('arti', 16, 2.5)}</button>` : '');
+    $('#sayac').textContent = `${t.sorular.length} / ${lim.soru}`;
+    $('#noktalar').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  // ---------- Tek soru editörü ----------
+  function editorCiz() {
+    const s = t.sorular[aktif];
+    const n = t.sorular.length;
+    if (!s) { $('#editor').innerHTML = ''; return; }
     const dy = s.tip === 'dogruyanlis';
     const anket = s.tip === 'anket';
-    const sikGorsel = (j) => {
+    const sikResim = (j) => {
       const id = s.sik_gorseller?.[j];
-      if (id) return `<span class="gorsel-onizleme"><img src="/api/dosya/${e(id)}" alt=""><button data-act="sik-gorsel-sil" data-j="${j}" aria-label="Görseli kaldır">×</button></span>`;
-      return `<button class="ikon-btn" data-act="sik-gorsel" data-j="${j}" aria-label="Şıkka görsel ekle">${lim.gorsel ? ikon('resim', 20) : ikon('kilit', 18)}</button>`;
+      return `<button class="sik-resim ${id ? 'dolu' : ''}" data-act="sik-gorsel" data-j="${j}" aria-label="${id ? 'Şık resmini kaldır' : 'Şıkka resim ekle'}" title="${id ? 'Resmi kaldır' : 'Resim ekle'}">
+        ${id ? `<img src="/api/dosya/${e(id)}" alt="">` : ikon('resim', 20)}${!id && !lim.gorsel ? `<span class="kilit">${ikon('kilit', 11, 2.5)}</span>` : ''}</button>`;
     };
-    return `
-    <article class="soru-kart" data-i="${i}">
-      <div class="ust">
-        <span class="no">${i + 1}.</span>
-        <div class="segment esnek" role="group" aria-label="Soru tipi">
-          ${Object.entries(SORU_TIPLERI).map(([k, ad]) => `<button aria-pressed="${s.tip === k}" data-act="tip" data-tip="${k}">${k === 'dogruyanlis' ? 'D / Y' : ad.split(' ')[0]}</button>`).join('')}
-        </div>
+    const ipucu = eksik(s);
+    $('#editor').innerHTML = `
+    <article class="soru-kart">
+      <div class="soru-gezgin">
+        <button class="ikon-btn" data-act="onceki" aria-label="Önceki soru" ${aktif === 0 ? 'disabled' : ''}>${ikon('geri', 22)}</button>
+        <div class="baslik">Soru ${aktif + 1} / ${n}<small>${TIP_AD[s.tip]}</small></div>
+        <button class="ikon-btn" data-act="sonraki" aria-label="Sonraki soru" ${aktif === n - 1 ? 'disabled' : ''}>${ikon('ok', 22)}</button>
       </div>
-      <textarea class="girdi" data-alan="soru" maxlength="${SINIRLAR.soru}" placeholder="Sorunu yaz (ör. En sevdiğim yemek ne?)" rows="2">${e(s.soru)}</textarea>
+      <div class="segment" role="group" aria-label="Soru tipi">
+        ${Object.keys(SORU_TIPLERI).map((k) => `<button aria-pressed="${s.tip === k}" data-act="tip" data-tip="${k}">${k === 'dogruyanlis' ? 'Doğru/Yanlış' : k === 'coktan' ? 'Çoktan seçmeli' : 'Anket'}</button>`).join('')}
+      </div>
+      <textarea class="girdi" data-alan="soru" maxlength="${SINIRLAR.soru}" placeholder="Sorunu yaz (ör. En sevdiğim yemek hangisi?)" rows="2">${e(s.soru)}</textarea>
       <div class="satir">
         ${s.gorsel_id
     ? `<span class="gorsel-onizleme"><img src="/api/dosya/${e(s.gorsel_id)}" alt=""><button data-act="gorsel-sil" aria-label="Görseli kaldır">×</button></span>`
-    : `<button class="btn kucuk hayalet" data-act="gorsel">${lim.gorsel ? ikon('resim', 18) : ikon('kilit', 16)} Soruya görsel</button>`}
+    : `<button class="btn kucuk hayalet" data-act="gorsel" style="padding-left:4px">${lim.gorsel ? ikon('resim', 18) : ikon('kilit', 16)} Soruya resim ekle</button>`}
       </div>
-      ${anket ? '<p class="soluk kucuk-yazi" style="margin:0">Anket: doğru cevabı yok, puanlanmaz. Sonuçta kim neyi seçmiş görünür.</p>' : ''}
+      ${anket ? '<p class="soluk kucuk-yazi" style="margin:0">Anketin doğru cevabı yok, puanlanmaz. Sonuçta kim neyi seçmiş görürsün.</p>' : ''}
       ${dy ? `
-        <span class="soluk kucuk-yazi">Doğru cevap hangisi?</span>
+        <span class="soluk kucuk-yazi">Doğrusu hangisi? Dokunarak seç.</span>
         <div class="satir">
-          ${['Doğru', 'Yanlış'].map((ad, j) => `<button class="secenek esnek ${s.dogru_index === j ? 'secili' : ''}" data-act="dogru" data-j="${j}" style="justify-content:center">${ad}</button>`).join('')}
+          ${['Doğru', 'Yanlış'].map((ad, j) => `<button class="secenek esnek ${s.dogru_index === j ? 'secili' : ''}" data-act="dogru" data-j="${j}" style="justify-content:center">${s.dogru_index === j ? ikon('tik', 18, 3) : ''}${ad}</button>`).join('')}
         </div>`
     : `
+        <span class="soluk kucuk-yazi">${anket ? 'Seçenekler' : 'Şıklar · doğru olanın solundaki daireye dokun'}</span>
         <div class="yigin kucuk">
           ${s.siklar.map((sik, j) => `
             <div class="sik-satir">
-              ${anket ? `<span class="harf soluk kalin" style="width:24px;text-align:center">${HARF[j]}</span>`
-    : `<button class="dogru-sec" data-act="dogru" data-j="${j}" aria-pressed="${s.dogru_index === j}" aria-label="${j + 1}. şık doğru cevap">${ikon('tik', 20, 3)}</button>`}
-              <input class="girdi esnek" data-alan="sik" data-j="${j}" maxlength="${SINIRLAR.sik}" placeholder="${j + 1}. şık" value="${e(sik)}">
-              ${sikGorsel(j)}
-              ${s.siklar.length > 2 ? `<button class="ikon-btn kucuk" data-act="sik-sil" data-j="${j}" aria-label="Şıkkı sil">${ikon('kapat', 16)}</button>` : ''}
+              ${anket ? `<span class="harf soluk kalin" style="width:30px;text-align:center;flex:none">${HARF[j]}</span>`
+    : `<button class="dogru-sec" data-act="dogru" data-j="${j}" aria-pressed="${s.dogru_index === j}" aria-label="${HARF[j]} şıkkı doğru cevap">${ikon('tik', 16, 3)}</button>`}
+              <input class="girdi esnek" data-alan="sik" data-j="${j}" maxlength="${SINIRLAR.sik}" placeholder="${HARF[j]} şıkkı${s.sik_gorseller?.[j] ? ' (isteğe bağlı)' : ''}" value="${e(sik)}">
+              ${sikResim(j)}
+              ${s.siklar.length > 2 ? `<button class="ikon-btn kucuk" data-act="sik-sil" data-j="${j}" aria-label="${HARF[j]} şıkkını sil" style="background:none">${ikon('kapat', 16)}</button>` : ''}
             </div>`).join('')}
-          ${s.siklar.length < 4 ? `<button class="btn kucuk hayalet" data-act="sik-ekle" style="align-self:flex-start">${ikon('arti', 16)} Şık ekle</button>` : ''}
+          ${s.siklar.length < 4 ? `<button class="btn kucuk hayalet" data-act="sik-ekle" style="align-self:flex-start;padding-left:4px">${ikon('arti', 16)} Şık ekle</button>` : ''}
         </div>`}
-      ${!anket && s.dogru_index === null ? '<span class="uyari-yazi">Doğru cevabı işaretle</span>' : ''}
-      <div class="satir" style="justify-content:flex-end;gap:6px">
-        <button class="ikon-btn kucuk" data-act="yukari" aria-label="Yukarı taşı" ${i === 0 ? 'disabled' : ''}>${ikon('yukari', 18)}</button>
-        <button class="ikon-btn kucuk" data-act="asagi" aria-label="Aşağı taşı" ${i === t.sorular.length - 1 ? 'disabled' : ''}>${ikon('asagi', 18)}</button>
-        <button class="ikon-btn kucuk" data-act="sil" aria-label="Soruyu sil" style="color:var(--kirmizi)">${ikon('cop', 18)}</button>
+      <span class="uyari-yazi" data-ipucu>${e(ipucu)}</span>
+      <div class="satir arali" style="border-top:1px solid var(--cizgi);padding-top:10px">
+        <button class="btn kucuk tehlike" data-act="sil" ${n === 1 && !s.soru ? 'disabled' : ''}>${ikon('cop', 16)} Soruyu sil</button>
+        ${n < lim.soru ? `<button class="btn kucuk" data-act="yeni">${ikon('arti', 16, 2.5)} Yeni soru</button>` : `<span class="soluk kucuk-yazi">Soru sınırı doldu</span>`}
       </div>
     </article>`;
   }
 
-  function sorulariCiz() {
-    $('#sorular').innerHTML = t.sorular.map(soruHtml).join('') || '<p class="soluk">Henüz soru yok.</p>';
-    $('#sayac').textContent = `${t.sorular.length} / ${lim.soru}`;
+  function ciz() {
+    if (aktif > t.sorular.length - 1) aktif = Math.max(0, t.sorular.length - 1);
+    noktalariCiz();
+    editorCiz();
     kaydet();
+  }
+
+  function soruyaGit(i) {
+    aktif = Math.max(0, Math.min(t.sorular.length - 1, i));
+    ciz();
   }
 
   function soruEkle(liste) {
@@ -181,28 +216,44 @@ export default async function testOlustur(el) {
     // Hiç doldurulmamış tek boş soru varsa onun yerine koy
     if (t.sorular.length === 1 && !t.sorular[0].soru && t.sorular[0].siklar.every((x) => !x || x === 'Doğru' || x === 'Yanlış')) t.sorular = [];
     const eklenen = liste.slice(0, lim.soru - t.sorular.length);
+    const ilk = t.sorular.length;
     t.sorular.push(...eklenen);
     if (eklenen.length < liste.length) toast(`Sınır yüzünden ${eklenen.length} soru eklendi`);
-    sorulariCiz();
+    soruyaGit(ilk);
     return eklenen.length;
   }
 
-  $('#sorular').addEventListener('input', (ev) => {
-    const kart = ev.target.closest('[data-i]');
-    if (!kart) return;
-    const s = t.sorular[Number(kart.dataset.i)];
+  $('#noktalar').addEventListener('click', (ev) => {
+    const g = ev.target.closest('[data-git]');
+    if (g) return soruyaGit(Number(g.dataset.git));
+    if (ev.target.closest('[data-yeni]')) {
+      if (soruEkle([yeniSoru()])) setTimeout(() => $('#editor textarea')?.focus(), 30);
+    }
+  });
+
+  $('#editor').addEventListener('input', (ev) => {
+    const s = t.sorular[aktif];
     if (ev.target.dataset.alan === 'soru') s.soru = ev.target.value;
     if (ev.target.dataset.alan === 'sik') s.siklar[Number(ev.target.dataset.j)] = ev.target.value;
     kaydet();
+    // Eksik işaretini yazarken güncelle (editörü yeniden çizmeden)
+    const n = $(`#noktalar [data-git="${aktif}"]`);
+    if (n) n.classList.toggle('eksik', !!eksik(s));
+    const ip = $('#editor [data-ipucu]');
+    if (ip) ip.textContent = eksik(s);
   });
 
-  $('#sorular').addEventListener('click', async (ev) => {
+  $('#editor').addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
-    const i = Number(b.closest('[data-i]').dataset.i);
-    const s = t.sorular[i];
+    const s = t.sorular[aktif];
     const j = Number(b.dataset.j);
     switch (b.dataset.act) {
+      case 'onceki': return soruyaGit(aktif - 1);
+      case 'sonraki': return soruyaGit(aktif + 1);
+      case 'yeni':
+        if (soruEkle([yeniSoru()])) setTimeout(() => $('#editor textarea')?.focus(), 30);
+        return;
       case 'tip': {
         const tip = b.dataset.tip;
         if (tip === s.tip) return;
@@ -219,12 +270,15 @@ export default async function testOlustur(el) {
         if (s.dogru_index === j) s.dogru_index = null;
         else if (s.dogru_index > j) s.dogru_index--;
         break;
-      case 'yukari': if (i > 0) [t.sorular[i - 1], t.sorular[i]] = [t.sorular[i], t.sorular[i - 1]]; break;
-      case 'asagi': if (i < t.sorular.length - 1) [t.sorular[i + 1], t.sorular[i]] = [t.sorular[i], t.sorular[i + 1]]; break;
-      case 'sil': t.sorular.splice(i, 1); break;
+      case 'sil':
+        if ((s.soru || s.siklar.some((x) => x && x !== 'Doğru' && x !== 'Yanlış')) && !(await onay(`${aktif + 1}. soru silinsin mi?`, { evet: 'Sil', tehlike: true }))) return;
+        t.sorular.splice(aktif, 1);
+        if (!t.sorular.length) t.sorular.push(yeniSoru());
+        break;
       case 'gorsel':
       case 'sik-gorsel': {
-        if (!lim.gorsel) return premiumKart('Soru ve şıklara görsel ekleme');
+        if (b.dataset.act === 'sik-gorsel' && s.sik_gorseller?.[j]) { s.sik_gorseller[j] = null; break; }
+        if (!lim.gorsel) return premiumKart('Soru ve şıklara resim ekleme');
         try {
           const id = await gorselYukle('soru', { maxKenar: 1000, hedefBayt: 200 * 1024 });
           if (!id) return;
@@ -234,42 +288,57 @@ export default async function testOlustur(el) {
         break;
       }
       case 'gorsel-sil': s.gorsel_id = null; break;
-      case 'sik-gorsel-sil': s.sik_gorseller[j] = null; break;
       default: return;
     }
-    sorulariCiz();
+    ciz();
   });
 
-  $('#ekle').onclick = () => {
-    if (soruEkle([yeniSoru()])) setTimeout(() => el.querySelector('.soru-kart:last-child textarea')?.focus(), 50);
-  };
   $('#sifirla').onclick = async () => {
     if (!(await onay('Taslak silinsin mi?', { evet: 'Temizle', tehlike: true }))) return;
     localStorage.removeItem(TASLAK);
     git('/test/yeni', { degistir: true });
   };
 
-  // ---------- Hazır sorular ----------
+  // ---------- Hazır sorular (kategoriye göre) ----------
   $('#hazir').onclick = async () => {
     const m = modal(`<h2>Hazır sorular</h2><div id="hl"><div class="yukleniyor"><div class="donen"></div></div></div>`);
     try {
       const r = await api('/api/hazir-sorular');
       const hl = m.el.querySelector('#hl');
       if (!r.sorular.length) { hl.innerHTML = '<p class="soluk">Soru havuzu boş. Yönetici ekleyebilir.</p>'; return; }
-      hl.innerHTML = `
-        <div class="yigin kucuk">${r.sorular.map((s, k) => `
-          <label class="duz-kart" style="cursor:pointer">
-            <input type="checkbox" value="${k}" style="width:22px;height:22px;accent-color:var(--vurgu)">
-            <span class="metinler"><b>${e(s.soru)}</b><span>${e(SORU_TIPLERI[s.tip])} · ${s.siklar.map(e).join(' / ')}</span></span>
-          </label>`).join('')}</div>
-        <button class="btn tam" id="hazir-ekle" style="position:sticky;bottom:0">Seçilenleri ekle</button>`;
-      hl.querySelector('#hazir-ekle').onclick = () => {
-        const secilen = [...hl.querySelectorAll('input:checked')].map((x) => r.sorular[Number(x.value)]);
-        if (!secilen.length) return toast('Soru seçmedin');
-        const n = soruEkle(secilen.map((s) => ({ ...yeniSoru(s.tip), soru: s.soru, siklar: [...s.siklar], dogru_index: s.tip === 'anket' ? null : s.dogru_index })));
-        if (n) toast(`${n} soru eklendi. Doğru cevapları kendine göre işaretle.`);
-        m.kapat();
+      const kategoriler = [...new Set(r.sorular.map((s) => s.kategori || 'Genel'))];
+      let secKat = 'Tümü';
+      const mevcut = new Set(t.sorular.map((s) => s.soru.trim()));
+      const secilen = new Set();
+      const listeCiz = () => {
+        hl.innerHTML = `
+          <div class="cipler" style="margin:0 -16px 10px">${['Tümü', ...kategoriler].map((k) => `<button class="cip" aria-pressed="${secKat === k}" data-kat="${e(k)}">${e(k)}</button>`).join('')}</div>
+          <div class="yigin kucuk">${r.sorular.map((s, k) => ((secKat === 'Tümü' || (s.kategori || 'Genel') === secKat) ? `
+            <label class="duz-kart" style="cursor:pointer;align-items:flex-start;${mevcut.has(s.soru) ? 'opacity:.5' : ''}">
+              <input type="checkbox" value="${k}" ${secilen.has(k) ? 'checked' : ''} ${mevcut.has(s.soru) ? 'disabled' : ''} style="width:22px;height:22px;accent-color:var(--vurgu);margin-top:2px;flex:none">
+              <span class="metinler"><b>${e(s.soru)}</b><span>${e(TIP_AD[s.tip])} · ${s.siklar.map(e).join(' / ')}${mevcut.has(s.soru) ? ' · testte var' : ''}</span></span>
+            </label>` : '')).join('')}</div>
+          <p class="soluk kucuk-yazi" style="margin:4px 0 0">Ekledikten sonra şıkları kendine göre değiştirebilir, doğru cevabı işaretlersin.</p>
+          <button class="btn tam" id="hazir-ekle" style="position:sticky;bottom:0">${secilen.size ? `${secilen.size} soruyu ekle` : 'Seçilenleri ekle'}</button>`;
       };
+      listeCiz();
+      hl.addEventListener('click', (ev) => {
+        const k = ev.target.closest('[data-kat]');
+        if (k) { secKat = k.dataset.kat; listeCiz(); return; }
+        if (ev.target.closest('#hazir-ekle')) {
+          if (!secilen.size) return toast('Soru seçmedin');
+          const liste = [...secilen].map((x) => r.sorular[x]);
+          const n = soruEkle(liste.map((s) => ({ ...yeniSoru(s.tip), soru: s.soru, siklar: [...s.siklar], dogru_index: s.tip === 'anket' ? null : s.dogru_index ?? null })));
+          if (n) toast(`${n} soru eklendi. Kırmızı noktalı sorularda doğru cevabı işaretle.`);
+          m.kapat();
+        }
+      });
+      hl.addEventListener('change', (ev) => {
+        if (ev.target.type !== 'checkbox') return;
+        const k = Number(ev.target.value);
+        if (ev.target.checked) secilen.add(k); else secilen.delete(k);
+        hl.querySelector('#hazir-ekle').textContent = secilen.size ? `${secilen.size} soruyu ekle` : 'Seçilenleri ekle';
+      });
     } catch (err) { m.el.querySelector('#hl').innerHTML = `<div class="hata-kutu">${e(err.message)}</div>`; }
   };
 
@@ -303,8 +372,8 @@ export default async function testOlustur(el) {
         kutu.innerHTML = `
           <div class="yigin kucuk">${oneriler.map((s, k) => `
             <label class="duz-kart" style="cursor:pointer;align-items:flex-start">
-              <input type="checkbox" value="${k}" checked style="width:22px;height:22px;accent-color:var(--vurgu);margin-top:2px">
-              <span class="metinler"><b>${e(s.soru)}</b><span>${e(SORU_TIPLERI[s.tip])} · ${s.siklar.map(e).join(' / ')}</span></span>
+              <input type="checkbox" value="${k}" checked style="width:22px;height:22px;accent-color:var(--vurgu);margin-top:2px;flex:none">
+              <span class="metinler"><b>${e(s.soru)}</b><span>${e(TIP_AD[s.tip])} · ${s.siklar.map(e).join(' / ')}</span></span>
             </label>`).join('')}</div>
           <p class="soluk kucuk-yazi">Ekledikten sonra soruları düzenleyebilir, doğru cevabı kendin işaretlersin.</p>
           <button class="btn tam" id="oneri-ekle">Seçilenleri teste ekle</button>`;
@@ -313,7 +382,7 @@ export default async function testOlustur(el) {
           const secilen = [...kutu.querySelectorAll('input:checked')].map((x) => oneriler[Number(x.value)]);
           if (!secilen.length) return toast('Öneri seçmedin');
           const n = soruEkle(secilen.map((s) => ({ ...yeniSoru(s.tip), soru: s.soru, siklar: [...s.siklar] })));
-          if (n) toast(`${n} soru eklendi. Doğru cevapları işaretlemeyi unutma.`);
+          if (n) toast(`${n} soru eklendi. Kırmızı noktalı sorularda doğru cevabı işaretle.`);
           m.kapat();
         };
       } catch (err) {
@@ -327,13 +396,12 @@ export default async function testOlustur(el) {
   $('#kaydet').onclick = async () => {
     const hataEl = $('#hata');
     hataEl.classList.add('gizli');
-    const goster = (m) => { hataEl.textContent = m; hataEl.classList.remove('gizli'); };
+    const goster = (m) => { hataEl.textContent = m; hataEl.classList.remove('gizli'); toast(m); };
     if (!t.sorular.length) return goster('En az bir soru ekle');
+    if (!t.baslik.trim()) return goster('Test başlığını yaz');
     for (let i = 0; i < t.sorular.length; i++) {
-      const s = t.sorular[i];
-      if (!s.soru.trim()) return goster(`${i + 1}. sorunun metni boş`);
-      if (s.tip !== 'dogruyanlis' && s.siklar.some((x) => !x.trim())) return goster(`${i + 1}. sorunun boş şıkkı var`);
-      if (s.tip !== 'anket' && s.dogru_index === null) return goster(`${i + 1}. sorunun doğru cevabını işaretle`);
+      const sorun = eksik(t.sorular[i]);
+      if (sorun) { soruyaGit(i); return goster(`${i + 1}. soru: ${sorun}`); }
     }
     const btn = $('#kaydet');
     btn.disabled = true;
@@ -360,5 +428,5 @@ export default async function testOlustur(el) {
     }
   };
 
-  sorulariCiz();
+  ciz();
 }

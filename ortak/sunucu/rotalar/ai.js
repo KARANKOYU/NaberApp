@@ -31,7 +31,7 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
     servisler.push({
       url: a.GROQ_API_URL || 'https://api.groq.com/openai/v1/chat/completions',
       anahtar: a.GROQ_API_KEY,
-      model: a.GROQ_MODEL || 'llama-3.3-70b-versatile',
+      model: a.GROQ_MODEL || 'openai/gpt-oss-120b',
       maxToken,
     });
   }
@@ -39,7 +39,7 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
     servisler.push({
       url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       anahtar: a.GEMINI_API_KEY,
-      model: a.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: a.GEMINI_MODEL || 'gemini-flash-latest',
       maxToken: Math.max(maxToken, 4096), // düşünme jetonları da bu sınıra sayılır
     });
   }
@@ -54,6 +54,8 @@ export async function llm(env, mesajlar, { json = false, maxToken = 900, sicakli
           messages: mesajlar,
           temperature: sicaklik,
           max_tokens: s.maxToken,
+          // gpt-oss düşünme modeli: düşünmeyi kısa tut, cevap hızlı gelsin
+          ...(/gpt-oss/.test(s.model) ? { reasoning_effort: 'low' } : {}),
           ...(json ? { response_format: { type: 'json_object' } } : {}),
         }),
         signal: AbortSignal.timeout(25000),

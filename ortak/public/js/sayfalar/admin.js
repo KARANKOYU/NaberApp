@@ -323,7 +323,7 @@ async function hazir(kutu) {
       <button class="btn tam" id="yeni">${ikon('arti', 20)} Soru ekle</button>
       ${r.sorular.map((s) => `
         <button class="liste-satir" data-id="${s.id}">
-          <span class="metinler"><b>${e(s.soru)}</b><span>${e(SORU_TIPLERI[s.tip])} · ${s.siklar.map(e).join(' / ')}</span></span>
+          <span class="metinler"><b>${e(s.soru)}</b><span>${e(s.kategori)} · ${e(SORU_TIPLERI[s.tip])} · ${s.siklar.map(e).join(' / ')}</span></span>
           <span class="ok">${ikon('kalem', 18)}</span>
         </button>`).join('') || '<p class="soluk">Havuz boş.</p>'}
     </div>`;
@@ -335,12 +335,13 @@ async function hazir(kutu) {
 }
 
 function hazirForm(kutu, s) {
-  const v = s || { tip: 'coktan', soru: '', siklar: ['', '', ''], dogru_index: null };
+  const v = s || { kategori: 'Genel', tip: 'coktan', soru: '', siklar: ['', '', ''], dogru_index: null };
   const m = modal(`
     <h2>${s ? 'Soruyu düzenle' : 'Yeni hazır soru'}</h2>
     <form class="yigin" id="f">
       <label class="alan"><span>Tip</span>
         <select class="secim" name="tip">${Object.entries(SORU_TIPLERI).map(([k, ad]) => `<option value="${k}" ${v.tip === k ? 'selected' : ''}>${ad}</option>`).join('')}</select></label>
+      <label class="alan"><span>Kategori</span><input class="girdi" name="kategori" value="${e(v.kategori)}" maxlength="30" placeholder="Yemek, Hobiler, Kişilik…"></label>
       <label class="alan"><span>Soru</span><input class="girdi" name="soru" value="${e(v.soru)}" maxlength="${SINIRLAR.soru}" required></label>
       <label class="alan"><span>Şıklar (her satıra bir tane, 2-4; Doğru/Yanlış için boş bırak)</span>
         <textarea class="girdi" name="siklar" rows="4">${e(v.tip === 'dogruyanlis' ? '' : v.siklar.join('\n'))}</textarea></label>
@@ -354,6 +355,7 @@ function hazirForm(kutu, s) {
     ev.preventDefault();
     const f = new FormData(ev.target);
     const body = {
+      kategori: f.get('kategori'),
       tip: f.get('tip'),
       soru: f.get('soru'),
       siklar: String(f.get('siklar')).split('\n').map((x) => x.trim()).filter(Boolean),

@@ -137,7 +137,7 @@ Ayrıntılar `vps/migrations/*.sql` içinde. v3'te `sticker_packs` eklenecek.
 
 ## Yapay zeka (Kumru v2 AI)
 
-- **`rotalar/ai.js` → `llm()`:** önce Groq (OpenAI uyumlu, `GROQ_MODEL`, varsayılan `llama-3.3-70b-versatile`), hata olursa Gemini (`GEMINI_MODEL`, varsayılan `gemini-2.5-flash`).
+- **`rotalar/ai.js` → `llm()`:** önce Groq (OpenAI uyumlu, `GROQ_MODEL`, varsayılan `openai/gpt-oss-120b`), hata olursa Gemini (`GEMINI_MODEL`, varsayılan `gemini-flash-latest`).
   - Anahtar yoksa özellik gizlenir: `ozellikler(env).kumru` false olur.
 - **Hız sınırı:** `kumruSiniri(c)`, kullanıcı başına dakikada 10.
 - **Uçlar:**

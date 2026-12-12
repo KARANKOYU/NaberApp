@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Beni Ne Kadar Tanıyorsun?</title>
 <meta name="description" content="Arkadaşların seni ne kadar tanıyor? Test oluştur, paylaş, skor tablosuna bak.">
-<meta name="theme-color" content="#0F1115">
+<meta name="theme-color" content="#0b141a">
 <!--OG-->
 <link rel="icon" href="/img/ikon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="/css/app.css">
 <script>
-  try { document.documentElement.dataset.tema = localStorage.getItem('tema') || 'koyu'; } catch (e) {}
+  try {
+    var tema = localStorage.getItem('tema') || 'koyu';
+    document.documentElement.dataset.tema = tema;
+    if (tema === 'acik') document.querySelector('meta[name=theme-color]').setAttribute('content', '#ffffff');
+  } catch (e) {}
 </script>
 </head>
 <body>
